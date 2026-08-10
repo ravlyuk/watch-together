@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Watch Together Sync</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <h1>Watch Together</h1>
+
+    <label for="server-url">Sync server</label>
+    <input id="server-url" type="text" placeholder="wss://your-server.example.com" />
+
+    <label for="room-id">Room code</label>
+    <div class="room-row">
+      <input id="room-id" type="text" placeholder="e.g. a1b2c3d4" />
+      <button id="generate-room" title="Generate a new room code">New</button>
+    </div>
+
+    <button id="toggle-connection" class="primary">Connect</button>
+
+    <p id="status" class="status">Disconnected</p>
+
+    <dl id="status-details" class="status-details hidden">
+      <dt>Video found</dt>
+      <dd id="detail-video">—</dd>
+      <dt>Members in room</dt>
+      <dd id="detail-members">—</dd>
+      <dt>Latency</dt>
+      <dd id="detail-latency">—</dd>
+    </dl>
+
+    <p class="hint">
+      Open the same video page as your friend, share this room code with
+      them, and both click Connect. Voice call happens separately
+      (Discord/WhatsApp/etc.) — this only syncs play/pause/seek.
+    </p>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

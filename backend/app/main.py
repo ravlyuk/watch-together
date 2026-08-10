@@ -1,0 +1,144 @@
+"""FastAPI + WebSocket signaling server for synchronized playback.
+
+The server never proxies, downloads, or stores any video content. Each
+connected client is expected to be watching a stream it opened itself
+(in its own browser, on its own network); this service only relays tiny
+JSON control messages (play/pause/seek/ping) between the members of a
+room so their local <video> elements stay in sync.
+"""
+
+from __future__ import annotations
+
+import time
+from contextlib import suppress
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import TypeAdapter, ValidationError
+
+from app.models import (
+    ClientEvent,
+    ClientHello,
+    ClientMessage,
+    ClientPing,
+    ServerMemberEvent,
+    ServerPong,
+    ServerRoomState,
+    ServerSync,
+    generate_client_id,
+    generate_room_id,
+)
+from app.room_manager import room_manager
+
+app = FastAPI(title="watch-together sync server")
+
+# A browser extension's content script has no fixed origin, so CORS is
+# wide open here; the server exposes no sensitive data or side effects
+# beyond room-scoped playback events.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+_client_message_adapter: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+@app.get("/health")
+def health_check() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/rooms/new")
+def create_room_id() -> dict[str, str]:
+    """Convenience endpoint so the extension popup can mint a shareable code."""
+    return {"room_id": generate_room_id()}
+
+
+@app.websocket("/ws/{room_id}")
+async def websocket_endpoint(websocket: WebSocket, room_id: str) -> None:
+    await websocket.accept()
+
+    client_id = generate_client_id()
+    display_name = "anonymous"
+    room = await room_manager.join(room_id, client_id, websocket, display_name)
+
+    await websocket.send_json(
+        ServerRoomState(
+            room_id=room_id,
+            client_id=client_id,
+            member_count=room.member_count,
+        ).model_dump()
+    )
+    await room_manager.broadcast(
+        room,
+        ServerMemberEvent(
+            type="member_joined",
+            client_id=client_id,
+            member_count=room.member_count,
+        ).model_dump(),
+        exclude_client_id=client_id,
+    )
+
+    try:
+        while True:
+            raw_message = await websocket.receive_json()
+            await _handle_client_message(room, client_id, raw_message)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        remaining_room = await room_manager.leave(room_id, client_id)
+        if remaining_room is not None:
+            await room_manager.broadcast(
+                remaining_room,
+                ServerMemberEvent(
+                    type="member_left",
+                    client_id=client_id,
+                    member_count=remaining_room.member_count,
+                ).model_dump(),
+            )
+
+
+async def _handle_client_message(room, client_id: str, raw_message: dict) -> None:
+    try:
+        message = _client_message_adapter.validate_python(raw_message)
+    except ValidationError:
+        return
+
+    match message:
+        case ClientEvent():
+            await _handle_playback_event(room, client_id, message)
+        case ClientPing():
+            await _handle_ping(room, client_id, message)
+        case ClientHello():
+            pass
+
+
+async def _handle_playback_event(room, client_id: str, event: ClientEvent) -> None:
+    sync_message = ServerSync(
+        action=event.action,
+        current_time_seconds=event.current_time_seconds,
+        playback_rate=event.playback_rate,
+        origin_client_id=client_id,
+        server_sent_at_ms=_now_ms(),
+    )
+    await room_manager.broadcast(
+        room, sync_message.model_dump(), exclude_client_id=client_id
+    )
+
+
+async def _handle_ping(room, client_id: str, ping: ClientPing) -> None:
+    member = room.members.get(client_id)
+    if member is None:
+        return
+    pong = ServerPong(
+        client_sent_at_ms=ping.client_sent_at_ms,
+        server_sent_at_ms=_now_ms(),
+    )
+    with suppress(Exception):
+        await member.websocket.send_json(pong.model_dump())

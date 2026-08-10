@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Watch Together Sync",
+  "version": "0.1.0",
+  "description": "Synchronize play/pause/seek of a <video> element with a friend, on any site, without screen sharing.",
+  "permissions": ["storage", "activeTab", "webNavigation"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Watch Together Sync"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "all_frames": true,
+      "match_about_blank": false,
+      "run_at": "document_idle",
+      "js": ["content_script.js"]
+    }
+  ]
+}

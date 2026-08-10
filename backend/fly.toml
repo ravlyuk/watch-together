@@ -1,0 +1,27 @@
+# fly.toml app configuration file generated for watch-together-sync on 2026-08-05T23:02:04+07:00
+#
+# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
+#
+
+app = 'watch-together-sync'
+primary_region = 'sin'
+
+# IMPORTANT: room state lives in this process's memory (see app/room_manager.py),
+# not in a shared store. Running more than 1 machine causes "split-brain" rooms:
+# two clients in the same room can land on different machines and never see
+# each other's play/pause/seek events, and reconnects can inflate the member
+# count. Keep this at 1 machine (`fly scale count 1`) unless room state is
+# moved to a shared backend (e.g. Redis pub/sub).
+
+[build]
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  cpu_kind = 'shared'
+  cpus = 1
+  memory_mb = 256
