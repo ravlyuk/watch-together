@@ -72,7 +72,7 @@ async def revalidate_player_assets(
     call_next: Callable[[Request], Awaitable[Response]],
 ) -> Response:
     response = await call_next(request)
-    if request.url.path == "/" or request.url.path.startswith("/static/"):
+    if request.url.path in {"/", "/favicon.ico"} or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
@@ -80,6 +80,11 @@ async def revalidate_player_assets(
 @app.get("/")
 def player_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html", headers=_PLAYER_CACHE_HEADERS)
+
+
+@app.get("/favicon.ico")
+def favicon() -> FileResponse:
+    return FileResponse(STATIC_DIR / "favicon.ico", headers=_PLAYER_CACHE_HEADERS)
 
 
 @app.get("/health")
