@@ -376,6 +376,16 @@ input[type="text"],
 #copy-invite-button {
   white-space: nowrap;
   padding: 8px 14px;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+#copy-invite-button:hover {
+  background: rgba(232, 184, 109, 0.12);
+  border-color: rgba(232, 184, 109, 0.42);
+  color: var(--accent-strong);
 }
 
 #room-code-label {
@@ -457,6 +467,10 @@ input[type="text"],
 @media (prefers-reduced-motion: reduce) {
   .setup-steps li.current::before {
     animation: none;
+  }
+
+  #copy-invite-button {
+    transition: none;
   }
 }
 
