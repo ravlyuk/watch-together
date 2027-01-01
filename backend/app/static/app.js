@@ -4,6 +4,7 @@
   const SEEK_ECHO_THRESHOLD_SECONDS = 0.75;
   const DRIFT_CORRECTION_THRESHOLD_SECONDS = 1.0;
   const HASH_CHUNK_BYTES = 2 * 1024 * 1024;
+  const CONTROLS_HIDE_DELAY_MS = 2500;
 
   const landingView = document.getElementById("landing-view");
   const roomView = document.getElementById("room-view");
@@ -12,11 +13,19 @@
   const joinRoomInput = document.getElementById("join-room-input");
   const roomCodeLabel = document.getElementById("room-code-label");
   const copyInviteButton = document.getElementById("copy-invite-button");
+  const inviteLinkInput = document.getElementById("invite-link");
   const connectionLabel = document.getElementById("connection-label");
   const fileInput = document.getElementById("file-input");
   const dropzone = document.getElementById("dropzone");
   const dropzoneTitle = document.getElementById("dropzone-title");
+  const dropzoneCopy = document.getElementById("dropzone-copy");
   const hashProgress = document.getElementById("hash-progress");
+  const fileCheckHeading = document.getElementById("file-check-heading");
+  const setupSteps = document.getElementById("setup-steps");
+  const stepInvite = document.getElementById("step-invite");
+  const stepYourFile = document.getElementById("step-your-file");
+  const stepFriendFile = document.getElementById("step-friend-file");
+  const stepMatch = document.getElementById("step-match");
   const matchBanner = document.getElementById("match-banner");
   const fingerprintGrid = document.getElementById("fingerprint-grid");
   const stageEmpty = document.getElementById("stage-empty");
@@ -24,6 +33,8 @@
   const video = document.getElementById("movie-player");
   const playerLock = document.getElementById("player-lock");
   const playerLockCopy = document.getElementById("player-lock-copy");
+  const playerError = document.getElementById("player-error");
+  const playerControls = document.getElementById("player-controls");
   const playButton = document.getElementById("play-button");
   const seekBar = document.getElementById("seek-bar");
   const volumeBar = document.getElementById("volume-bar");
@@ -63,6 +74,9 @@
   let heartbeatIntervalHandle = null;
   let socketGeneration = 0;
   let inviteCopiedTimeoutHandle = null;
+  let fileLoadGeneration = 0;
+  let hashWorker = null;
+  let controlsHideTimeoutHandle = null;
 
   const MISMATCH_LABEL_KEYS = {
     name: "mismatchName",
@@ -126,16 +140,19 @@
     }
     copyInviteButton.textContent = state.inviteCopied ? t("copied") : t("copyInvite");
     roomPill.textContent = state.roomId ? t("roomPill", { room: state.roomId }) : t("roomPillEmpty");
-    latencyPill.textContent =
-      state.latencyMs == null ? t("latencyEmpty") : t("latency", { ms: state.latencyMs });
+    renderLatency();
     connectionLabel.textContent = t(state.connectionStatus);
     dropzoneTitle.textContent = state.localFingerprint ? state.localFingerprint.name : t("chooseMovie");
+    dropzoneCopy.textContent = state.localFingerprint ? t("dropzoneChange") : t("dropzoneCopy");
     if (state.hashStatus === "reading") {
       hashProgress.textContent = t("readingFile", { percent: state.hashPercent });
     } else if (state.hashStatus === "ready") {
       hashProgress.textContent = t("fingerprintReady");
     } else if (state.hashStatus === "error") {
       hashProgress.textContent = state.hashError || t("cannotReadFile");
+    }
+    if (!playerError.classList.contains("hidden")) {
+      playerError.textContent = t("cannotPlayVideo");
     }
     updateMemberCount(state.memberCount);
     renderFileState();
@@ -196,6 +213,8 @@
     topbarMeta.hidden = false;
     roomCodeLabel.textContent = state.roomId;
     roomPill.textContent = t("roomPill", { room: state.roomId });
+    inviteLinkInput.textContent = currentInviteUrl();
+    renderFileState();
     connectSocket();
   }
 
@@ -239,7 +258,7 @@
           state.latencyMs = roundTripMs;
           state.latencyOffsetMs =
             Date.now() - message.client_sent_at_ms - (message.server_sent_at_ms - message.client_sent_at_ms);
-          latencyPill.textContent = t("latency", { ms: roundTripMs });
+          renderLatency();
           break;
         }
         default:
@@ -286,7 +305,29 @@
 
   function updateMemberCount(memberCount) {
     state.memberCount = memberCount;
-    memberPill.textContent = formatPeople(memberCount);
+    if (memberCount <= 1) memberPill.textContent = t("waitingFriend");
+    else if (memberCount === 2) memberPill.textContent = t("friendInRoom");
+    else memberPill.textContent = formatPeople(memberCount);
+    renderFileState();
+  }
+
+  function classifyLatency(latencyMs) {
+    if (latencyMs == null) return "";
+    if (latencyMs < 150) return "good";
+    if (latencyMs < 400) return "warn";
+    return "bad";
+  }
+
+  function renderLatency() {
+    latencyPill.textContent =
+      state.latencyMs == null ? t("latencyEmpty") : t("latency", { ms: state.latencyMs });
+    latencyPill.classList.remove("good", "warn", "bad");
+    const tone = classifyLatency(state.latencyMs);
+    if (tone) latencyPill.classList.add(tone);
+  }
+
+  function currentInviteUrl() {
+    return `${location.origin}/?room=${encodeURIComponent(state.roomId)}`;
   }
 
   async function sha256File(file, onProgress) {
@@ -300,6 +341,40 @@
       onProgress(Math.min(1, offset / file.size));
     }
     return hasher.digestHex();
+  }
+
+  function sha256FileInWorker(file, onProgress) {
+    return new Promise((resolve, reject) => {
+      if (hashWorker) hashWorker.terminate();
+      try {
+        hashWorker = new Worker("/static/hash_worker.js?v=ui3");
+      } catch (error) {
+        sha256File(file, onProgress).then(resolve, reject);
+        return;
+      }
+
+      hashWorker.onmessage = (event) => {
+        if (event.data?.type === "progress") {
+          onProgress(event.data.progress);
+          return;
+        }
+        if (event.data?.type === "done") {
+          hashWorker.terminate();
+          hashWorker = null;
+          resolve(event.data.sha256);
+          return;
+        }
+        hashWorker.terminate();
+        hashWorker = null;
+        reject(new Error(event.data?.message || t("cannotReadFile")));
+      };
+      hashWorker.onerror = () => {
+        hashWorker.terminate();
+        hashWorker = null;
+        sha256File(file, onProgress).then(resolve, reject);
+      };
+      hashWorker.postMessage({ file });
+    });
   }
 
   function readVideoMetadata(file) {
@@ -326,46 +401,83 @@
 
   async function handleSelectedFile(file) {
     if (!file) return;
+    const generation = ++fileLoadGeneration;
     hashProgress.hidden = false;
     state.hashStatus = "reading";
     state.hashPercent = 0;
     state.hashError = "";
     hashProgress.textContent = t("readingFile", { percent: 0 });
+    dropzoneTitle.textContent = file.name;
+    dropzoneCopy.textContent = t("dropzoneChange");
+    playerError.classList.add("hidden");
+
+    if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = URL.createObjectURL(file);
+    video.src = state.objectUrl;
+    video.load();
+
+    state.localFingerprint = {
+      name: file.name,
+      size_bytes: file.size,
+      mime_type: file.type || "application/octet-stream",
+      sha256: "",
+      duration_seconds: 0,
+      video_width: 0,
+      video_height: 0,
+      last_modified_ms: file.lastModified || 0,
+    };
+    renderFileState();
 
     try {
-      const [sha256, metadata] = await Promise.all([
-        sha256File(file, (progress) => {
-          state.hashPercent = Math.round(progress * 100);
-          hashProgress.textContent = t("readingFile", { percent: state.hashPercent });
-        }),
-        readVideoMetadata(file),
-      ]);
-
-      if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
-      state.objectUrl = URL.createObjectURL(file);
-      video.src = state.objectUrl;
-      video.load();
+      const metadataPromise = readVideoMetadata(file);
+      const hashPromise = sha256FileInWorker(file, (progress) => {
+        if (generation !== fileLoadGeneration) return;
+        state.hashPercent = Math.round(progress * 100);
+        hashProgress.textContent = t("readingFile", { percent: state.hashPercent });
+      });
+      const [sha256, metadata] = await Promise.all([hashPromise, metadataPromise]);
+      if (generation !== fileLoadGeneration) return;
 
       state.localFingerprint = {
-        name: file.name,
-        size_bytes: file.size,
-        mime_type: file.type || "application/octet-stream",
+        ...state.localFingerprint,
         sha256,
         duration_seconds: metadata.duration_seconds,
         video_width: metadata.video_width,
         video_height: metadata.video_height,
-        last_modified_ms: file.lastModified || 0,
       };
       sendFingerprint(state.localFingerprint);
-      dropzoneTitle.textContent = file.name;
       state.hashStatus = "ready";
       hashProgress.textContent = t("fingerprintReady");
       renderFileState();
     } catch (error) {
+      if (generation !== fileLoadGeneration) return;
       state.hashStatus = "error";
       state.hashError = error.message || t("cannotReadFile");
       hashProgress.textContent = state.hashError;
     }
+  }
+
+  function friendFingerprint() {
+    return Object.entries(state.files).find(([clientId]) => clientId !== state.clientId)?.[1] || null;
+  }
+
+  function setStepState(stepElement, isDone, isCurrent) {
+    stepElement.classList.toggle("done", isDone);
+    stepElement.classList.toggle("current", isCurrent && !isDone);
+  }
+
+  function renderSetupSteps() {
+    const hasFriend = state.memberCount >= 2;
+    const hasLocalFile = Boolean(state.localFingerprint?.sha256);
+    const hasFriendFile = Boolean(friendFingerprint()?.sha256);
+    const isMatch = Boolean(state.match.is_match);
+    const isMismatch = Boolean(state.match.mismatched_fields?.length);
+
+    setupSteps.classList.toggle("hidden", isMatch);
+    setStepState(stepInvite, hasFriend, !hasFriend);
+    setStepState(stepYourFile, hasLocalFile, !hasLocalFile);
+    setStepState(stepFriendFile, hasFriendFile, hasFriend && hasLocalFile && !hasFriendFile);
+    setStepState(stepMatch, isMatch, hasLocalFile && hasFriendFile && !isMatch && !isMismatch);
   }
 
   function renderFileState() {
@@ -380,26 +492,35 @@
         return `<article class="fingerprint-card">
           <h3>${title}</h3>
           <dl>
-            <dt>${t("metaName")}</dt><dd>${escapeHtml(fingerprint.name)}</dd>
+            <dt>${t("metaName")}</dt><dd class="file-name">${escapeHtml(fingerprint.name)}</dd>
             <dt>${t("metaSize")}</dt><dd>${formatBytes(fingerprint.size_bytes)}</dd>
             <dt>${t("metaType")}</dt><dd>${escapeHtml(fingerprint.mime_type)}</dd>
-            <dt>${t("metaDuration")}</dt><dd>${formatTime(fingerprint.duration_seconds)}</dd>
-            <dt>${t("metaResolution")}</dt><dd>${fingerprint.video_width}×${fingerprint.video_height}</dd>
-            <dt>SHA-256</dt><dd>${fingerprint.sha256.slice(0, 12)}…</dd>
+            <dt>${t("metaDuration")}</dt><dd>${fingerprint.duration_seconds ? formatTime(fingerprint.duration_seconds) : "—"}</dd>
+            <dt>${t("metaResolution")}</dt><dd>${fingerprint.video_width ? `${fingerprint.video_width}×${fingerprint.video_height}` : "—"}</dd>
+            <dt>${t("metaHash")}</dt><dd>${fingerprint.sha256 ? `${fingerprint.sha256.slice(0, 12)}…` : t("hashPending")}</dd>
           </dl>
         </article>`;
       })
       .join("");
 
     const hasLocalFile = Boolean(state.localFingerprint);
+    const hasFriend = state.memberCount >= 2;
+    const hasFriendFile = Boolean(friendFingerprint());
+    const isReadingLocalFile = state.hashStatus === "reading";
     stageEmpty.classList.toggle("hidden", hasLocalFile);
     playerShell.classList.toggle("hidden", !hasLocalFile);
+    playerShell.classList.toggle("locked", !state.match.is_match);
+    playButton.disabled = !state.match.is_match;
+    seekBar.disabled = !state.match.is_match;
+    renderSetupSteps();
 
     if (state.match.is_match) {
+      fileCheckHeading.textContent = t("filesHeading");
       matchBanner.className = "match-banner ok";
       matchBanner.textContent = t("filesMatch");
       playerLock.classList.add("hidden");
     } else if (state.match.mismatched_fields?.length) {
+      fileCheckHeading.textContent = t("filesMismatchHeading");
       matchBanner.className = "match-banner bad";
       matchBanner.textContent = t("filesMismatch", {
         fields: state.match.mismatched_fields
@@ -410,10 +531,16 @@
       playerLockCopy.textContent = t("lockMismatch");
       video.pause();
     } else {
+      fileCheckHeading.textContent = t("fileCheck");
       matchBanner.className = "match-banner waiting";
-      matchBanner.textContent = hasLocalFile ? t("waitingFriendFile") : t("chooseMovieToBegin");
+      if (!hasLocalFile && hasFriendFile) matchBanner.textContent = t("waitingYourFile");
+      else if (!hasLocalFile) matchBanner.textContent = t("chooseMovieToBegin");
+      else if (!hasFriend) matchBanner.textContent = t("waitingFriendJoin");
+      else matchBanner.textContent = t("waitingFriendFile");
       playerLock.classList.remove("hidden");
-      playerLockCopy.textContent = t("lockWaiting");
+      if (isReadingLocalFile) playerLockCopy.textContent = t("lockReading");
+      else if (!hasFriend) playerLockCopy.textContent = t("lockWaitingAlone");
+      else playerLockCopy.textContent = t("lockWaitingFriend");
     }
   }
 
@@ -469,6 +596,8 @@
     }
     playButton.textContent = video.paused ? t("play") : t("pause");
     playButton.setAttribute("aria-label", playButton.textContent);
+    playButton.disabled = !state.match.is_match;
+    seekBar.disabled = !state.match.is_match;
   }
 
   createRoomButton.addEventListener("click", () => {
@@ -485,8 +614,18 @@
   });
 
   copyInviteButton.addEventListener("click", async () => {
-    const inviteUrl = `${location.origin}/?room=${state.roomId}`;
-    await navigator.clipboard.writeText(inviteUrl);
+    const inviteUrl = currentInviteUrl();
+    inviteLinkInput.textContent = inviteUrl;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+    } catch {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(inviteLinkInput);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand("copy");
+    }
     state.inviteCopied = true;
     copyInviteButton.textContent = t("copied");
     clearTimeout(inviteCopiedTimeoutHandle);
@@ -541,9 +680,47 @@
     video.volume = Number(volumeBar.value);
   });
 
+  function isPlayerFullscreen() {
+    return document.fullscreenElement === playerShell;
+  }
+
+  function showPlayerControls() {
+    playerShell.classList.remove("controls-hidden");
+  }
+
+  function scheduleHidePlayerControls() {
+    clearTimeout(controlsHideTimeoutHandle);
+    if (!isPlayerFullscreen()) {
+      showPlayerControls();
+      return;
+    }
+    controlsHideTimeoutHandle = setTimeout(() => {
+      if (isPlayerFullscreen()) playerShell.classList.add("controls-hidden");
+    }, CONTROLS_HIDE_DELAY_MS);
+  }
+
   fullscreenButton.addEventListener("click", () => {
     if (document.fullscreenElement) document.exitFullscreen();
     else playerShell.requestFullscreen();
+  });
+
+  document.addEventListener("fullscreenchange", () => {
+    showPlayerControls();
+    scheduleHidePlayerControls();
+  });
+
+  playerShell.addEventListener("mousemove", () => {
+    showPlayerControls();
+    scheduleHidePlayerControls();
+  });
+
+  playerControls.addEventListener("mouseenter", () => {
+    showPlayerControls();
+    clearTimeout(controlsHideTimeoutHandle);
+  });
+
+  playerControls.addEventListener("mouseleave", () => {
+    scheduleHidePlayerControls();
   });
 
   video.addEventListener("play", () => {
@@ -575,6 +752,14 @@
   });
   video.addEventListener("timeupdate", updatePlayerUi);
   video.addEventListener("loadedmetadata", updatePlayerUi);
+  video.addEventListener("loadeddata", () => {
+    playerError.classList.add("hidden");
+  });
+  video.addEventListener("error", () => {
+    if (!video.src) return;
+    playerError.textContent = t("cannotPlayVideo");
+    playerError.classList.remove("hidden");
+  });
 
   document.addEventListener("keydown", (event) => {
     if (!state.match.is_match || event.target instanceof HTMLInputElement) return;

@@ -153,6 +153,13 @@ h2 {
   font-size: 14px;
 }
 
+.dropzone-title {
+  display: block;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.35;
+}
+
 .join-row {
   gap: 8px;
 }
@@ -173,6 +180,55 @@ input[type="text"],
   padding: 8px 12px;
   color: var(--muted);
   font-size: 13px;
+}
+
+.pill.good {
+  color: #7dcea0;
+  border-color: rgba(125, 206, 160, 0.45);
+  background: rgba(125, 206, 160, 0.12);
+}
+
+.pill.warn {
+  color: #f0c14d;
+  border-color: rgba(240, 193, 77, 0.45);
+  background: rgba(240, 193, 77, 0.12);
+}
+
+.pill.bad {
+  color: #ef8b8b;
+  border-color: rgba(239, 139, 139, 0.45);
+  background: rgba(239, 139, 139, 0.12);
+}
+
+.invite-label {
+  display: block;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.invite-row {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.invite-url {
+  display: block;
+  border: 1px solid var(--line);
+  background: #0f1016;
+  color: var(--text);
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.invite-hint {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .topbar-actions,
@@ -219,9 +275,18 @@ input[type="text"],
 
 .room-layout {
   display: grid;
-  grid-template-columns: 340px 1fr;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
   gap: 18px;
   min-height: 72vh;
+}
+
+.side-panel,
+.stage,
+.side-block,
+.dropzone,
+.fingerprint-card,
+.fingerprint-grid {
+  min-width: 0;
 }
 
 .side-panel,
@@ -233,11 +298,17 @@ input[type="text"],
   display: grid;
   gap: 22px;
   align-content: start;
+  overflow: hidden;
 }
 
 .room-code-row {
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+#copy-invite-button {
+  white-space: nowrap;
 }
 
 #room-code-label {
@@ -262,6 +333,53 @@ input[type="text"],
 .dropzone.dragover {
   border-color: var(--accent);
   background: rgba(232, 184, 109, 0.14);
+}
+
+.setup-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.setup-steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.setup-steps li::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+}
+
+.setup-steps li.current {
+  color: var(--text);
+}
+
+.setup-steps li.current::before {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 4px rgba(232, 184, 109, 0.35);
+}
+
+.setup-steps li.done {
+  color: var(--ok);
+}
+
+.setup-steps li.done::before {
+  border-color: transparent;
+  background: var(--ok);
+  box-shadow: inset 0 0 0 4px #101119;
 }
 
 .match-banner {
@@ -304,7 +422,7 @@ input[type="text"],
 
 .fingerprint-card dl {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 6px 10px;
   margin: 0;
   font-size: 12px;
@@ -318,6 +436,14 @@ input[type="text"],
   margin: 0;
   text-align: right;
   overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.fingerprint-card dd.file-name {
+  grid-column: 1 / -1;
+  text-align: left;
+  color: var(--text);
+  line-height: 1.4;
 }
 
 .stage {
@@ -343,11 +469,40 @@ input[type="text"],
 }
 
 .player-shell video {
+  display: block;
   width: 100%;
   height: 100%;
   max-height: 72vh;
   background: #000;
   object-fit: contain;
+}
+
+.player-shell:fullscreen {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  border-radius: 0;
+}
+
+.player-shell:fullscreen video {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+
+.player-shell.controls-hidden {
+  cursor: none;
+}
+
+.player-error {
+  position: absolute;
+  inset: 0 0 64px;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  background: rgba(7, 8, 12, 0.82);
+  color: var(--bad);
 }
 
 .player-lock {
@@ -365,10 +520,21 @@ input[type="text"],
   gap: 10px;
   padding: 12px 14px;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.82));
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.player-shell.controls-hidden .player-controls {
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
 }
 
 .player-controls input[type="range"] {
   flex: 1;
+}
+
+.player-shell.locked .player-controls {
+  opacity: 0.55;
 }
 
 .icon-btn {
@@ -378,6 +544,11 @@ input[type="text"],
   border-radius: 999px;
   padding: 8px 12px;
   cursor: pointer;
+}
+
+.icon-btn:disabled,
+.player-controls input:disabled {
+  cursor: not-allowed;
 }
 
 .time,

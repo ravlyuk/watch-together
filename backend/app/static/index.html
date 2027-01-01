@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Watch Together</title>
-    <link rel="stylesheet" href="/static/app.css?v=14a9bb7" />
+    <link rel="stylesheet" href="/static/app.css?v=ui3" />
   </head>
   <body>
     <div class="app">
@@ -36,7 +36,7 @@
             <h2 data-i18n="landingTitle">Дивіться фільм, який уже є у вас, в оригінальній якості.</h2>
             <p class="lede" data-i18n="landingLede">
               Кожен відкриває файл зі свого диска. Нічого не завантажується.
-              Відтворення заблоковане, доки обидві копії не збіжаться.
+              Відтворення заблоковане, доки обидві копії не синхронізуються.
             </p>
           </div>
           <div class="landing-actions">
@@ -57,9 +57,14 @@
               <p class="eyebrow" data-i18n="roomEyebrow">Кімната</p>
               <div class="room-code-row">
                 <strong id="room-code-label">--------</strong>
-                <button class="btn ghost" id="copy-invite-button" type="button" data-i18n="copyInvite">Скопіювати запрошення</button>
               </div>
               <p class="muted" id="connection-label">Підключення…</p>
+              <p class="invite-label" data-i18n="inviteLabel">Посилання для друга</p>
+              <div class="invite-row">
+                <code id="invite-link" class="invite-url"></code>
+                <button class="btn ghost" id="copy-invite-button" type="button" data-i18n="copyInvite">Скопіювати посилання</button>
+              </div>
+              <p class="muted invite-hint" data-i18n="inviteHint">Друг відкриє це посилання і одразу буде в кімнаті.</p>
             </div>
 
             <div class="side-block">
@@ -67,13 +72,19 @@
               <label class="dropzone" id="dropzone">
                 <input id="file-input" type="file" accept="video/*,.mkv,.mp4,.webm,.mov" />
                 <span class="dropzone-title" id="dropzone-title">Оберіть локальний фільм</span>
-                <span class="dropzone-copy" data-i18n="dropzoneCopy">Перетягніть файл сюди або натисніть, щоб вибрати. Він не залишає цей комп'ютер.</span>
+                <span class="dropzone-copy" id="dropzone-copy" data-i18n="dropzoneCopy">Перетягніть файл сюди або натисніть, щоб вибрати. Він не залишає цей комп'ютер.</span>
               </label>
               <p class="muted" id="hash-progress" hidden>Перевірка файлу…</p>
             </div>
 
             <div class="side-block">
-              <p class="eyebrow" data-i18n="fileCheck">Перевірка файлу</p>
+              <p class="eyebrow" id="file-check-heading" data-i18n="fileCheck">Перевірка файлу</p>
+              <ol class="setup-steps" id="setup-steps">
+                <li id="step-invite" data-i18n="stepInvite">Надішліть другу посилання</li>
+                <li id="step-your-file" data-i18n="stepYourFile">Оберіть той самий фільм</li>
+                <li id="step-friend-file" data-i18n="stepFriendFile">Дочекайтесь файлу друга</li>
+                <li id="step-match" data-i18n="stepMatch">Файли мають синхронізуватись</li>
+              </ol>
               <div id="match-banner" class="match-banner waiting">Чекаємо на обидва файли</div>
               <div class="fingerprint-grid" id="fingerprint-grid"></div>
             </div>
@@ -81,12 +92,13 @@
 
           <section class="panel stage">
             <div class="stage-empty" id="stage-empty">
-              <h2 data-i18n="stageTitle">Перегляд почнеться, коли обидва файли збіжаться.</h2>
+              <h2 data-i18n="stageTitle">Перегляд почнеться, коли обидва файли синхронізуються.</h2>
               <p data-i18n="stageCopy">Оберіть той самий фільм на обох ноутбуках. Відтворення, пауза й перемотка залишатимуться синхронними.</p>
             </div>
 
             <div class="player-shell hidden" id="player-shell">
               <video id="movie-player" playsinline preload="metadata"></video>
+              <div class="player-error hidden" id="player-error"></div>
               <div class="player-lock" id="player-lock">
                 <p id="player-lock-copy">Чекаємо на відповідний файл від друга.</p>
               </div>
@@ -106,7 +118,7 @@
         </section>
       </main>
     </div>
-    <script src="/static/i18n.js?v=14a9bb7"></script>
-    <script src="/static/app.js?v=14a9bb7"></script>
+    <script src="/static/i18n.js?v=ui3"></script>
+    <script src="/static/app.js?v=ui3"></script>
   </body>
 </html>
