@@ -79,9 +79,7 @@ body:has(#room-view:not(.hidden)) .topbar {
 .brand-mark {
   width: 42px;
   height: 42px;
-  border-radius: 14px;
-  background:
-    linear-gradient(135deg, var(--accent), #8d5a2b);
+  display: block;
   box-shadow: var(--shadow);
 }
 
