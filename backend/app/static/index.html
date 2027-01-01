@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Watch Together</title>
-    <link rel="stylesheet" href="/static/app.css?v=wide1" />
+    <link rel="stylesheet" href="/static/app.css?v=pulse1" />
   </head>
   <body>
     <div class="app">
@@ -58,7 +58,7 @@
               <div class="room-code-row">
                 <strong id="room-code-label">--------</strong>
               </div>
-              <p class="muted" id="connection-label">Підключення…</p>
+              <p class="connection-status connecting" id="connection-label">Підключення…</p>
               <p class="invite-label" data-i18n="inviteLabel">Посилання для друга</p>
               <div class="invite-row">
                 <code id="invite-link" class="invite-url"></code>
@@ -74,7 +74,20 @@
                 <span class="dropzone-title" id="dropzone-title">Оберіть локальний фільм</span>
                 <span class="dropzone-copy" id="dropzone-copy" data-i18n="dropzoneCopy">Перетягніть файл сюди або натисніть, щоб вибрати. Він не залишає цей комп'ютер.</span>
               </label>
-              <p class="muted" id="hash-progress" hidden>Перевірка файлу…</p>
+              <div class="hash-progress-wrap" id="hash-progress-wrap" hidden>
+                <p class="muted" id="hash-progress">Перевірка файлу…</p>
+                <div
+                  class="hash-progress-bar"
+                  id="hash-progress-bar"
+                  role="progressbar"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="0"
+                  aria-labelledby="hash-progress"
+                >
+                  <div class="hash-progress-fill" id="hash-progress-fill"></div>
+                </div>
+              </div>
             </div>
 
             <div class="side-block">
@@ -131,7 +144,7 @@
         </section>
       </main>
     </div>
-    <script src="/static/i18n.js?v=sha1"></script>
+    <script src="/static/i18n.js?v=room1"></script>
     <script type="module">
       import * as Mediabunny from "/static/mediabunny.min.mjs?v=trk1";
       globalThis.Mediabunny = Mediabunny;
@@ -139,6 +152,6 @@
       globalThis.dispatchEvent(new Event("mediabunny-ready"));
     </script>
     <script src="/static/media_tracks.js?v=trk3"></script>
-    <script src="/static/app.js?v=wide1"></script>
+    <script src="/static/app.js?v=pulse1"></script>
   </body>
 </html>

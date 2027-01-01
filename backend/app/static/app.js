@@ -19,7 +19,10 @@
   const dropzone = document.getElementById("dropzone");
   const dropzoneTitle = document.getElementById("dropzone-title");
   const dropzoneCopy = document.getElementById("dropzone-copy");
+  const hashProgressWrap = document.getElementById("hash-progress-wrap");
   const hashProgress = document.getElementById("hash-progress");
+  const hashProgressBar = document.getElementById("hash-progress-bar");
+  const hashProgressFill = document.getElementById("hash-progress-fill");
   const fileCheckHeading = document.getElementById("file-check-heading");
   const setupSteps = document.getElementById("setup-steps");
   const stepInvite = document.getElementById("step-invite");
@@ -158,16 +161,10 @@
     copyInviteButton.textContent = state.inviteCopied ? t("copied") : t("copyInvite");
     roomPill.textContent = state.roomId ? t("roomPill", { room: state.roomId }) : t("roomPillEmpty");
     renderLatency();
-    connectionLabel.textContent = t(state.connectionStatus);
+    renderConnectionStatus();
     dropzoneTitle.textContent = state.localFingerprint ? state.localFingerprint.name : t("chooseMovie");
     dropzoneCopy.textContent = state.localFingerprint ? t("dropzoneChange") : t("dropzoneCopy");
-    if (state.hashStatus === "reading") {
-      hashProgress.textContent = t("readingFile", { percent: state.hashPercent });
-    } else if (state.hashStatus === "ready") {
-      hashProgress.textContent = t("fingerprintReady");
-    } else if (state.hashStatus === "error") {
-      hashProgress.textContent = state.hashError || t("cannotReadFile");
-    }
+    renderHashProgress();
     if (!playerError.classList.contains("hidden")) {
       playerError.textContent = t("cannotPlayVideo");
     }
@@ -175,6 +172,7 @@
     renderFileState();
     renderTrackMenus();
     updatePlayerUi();
+    renderFullscreenButton();
   }
 
   function setLanguage(language) {
@@ -241,12 +239,12 @@
     if (socket) socket.close();
     socket = new WebSocket(wsUrl(state.roomId));
     state.connectionStatus = "connecting";
-    connectionLabel.textContent = t("connecting");
+    renderConnectionStatus();
 
     socket.addEventListener("open", () => {
       if (generation !== socketGeneration) return;
       state.connectionStatus = "connected";
-      connectionLabel.textContent = t("connected");
+      renderConnectionStatus();
       pingIntervalHandle = setInterval(sendPing, PING_INTERVAL_MS);
       sendPing();
       if (state.localFingerprint) sendFingerprint(state.localFingerprint);
@@ -287,10 +285,15 @@
     socket.addEventListener("close", () => {
       if (generation !== socketGeneration) return;
       state.connectionStatus = "reconnecting";
-      connectionLabel.textContent = t("reconnecting");
+      renderConnectionStatus();
       clearInterval(pingIntervalHandle);
       setTimeout(connectSocket, 1500);
     });
+  }
+
+  function renderConnectionStatus() {
+    connectionLabel.textContent = t(state.connectionStatus);
+    connectionLabel.className = `connection-status ${state.connectionStatus}`;
   }
 
   function sendPing() {
@@ -599,11 +602,10 @@
     if (!file) return;
     const generation = ++fileLoadGeneration;
     state.localFile = file;
-    hashProgress.hidden = false;
     state.hashStatus = "reading";
     state.hashPercent = 0;
     state.hashError = "";
-    hashProgress.textContent = t("readingFile", { percent: 0 });
+    renderHashProgress();
     dropzoneTitle.textContent = file.name;
     dropzoneCopy.textContent = t("dropzoneChange");
     playerError.classList.add("hidden");
@@ -631,7 +633,8 @@
       const hashPromise = sha256FileInWorker(file, (progress) => {
         if (generation !== fileLoadGeneration) return;
         state.hashPercent = Math.round(progress * 100);
-        hashProgress.textContent = t("readingFile", { percent: state.hashPercent });
+        renderHashProgress();
+        renderFileState();
       });
       const [sha256, metadata] = await Promise.all([hashPromise, metadataPromise]);
       if (generation !== fileLoadGeneration) return;
@@ -645,13 +648,35 @@
       };
       sendFingerprint(state.localFingerprint);
       state.hashStatus = "ready";
-      hashProgress.textContent = t("fingerprintReady");
+      renderHashProgress();
       renderFileState();
     } catch (error) {
       if (generation !== fileLoadGeneration) return;
       state.hashStatus = "error";
       state.hashError = error.message || t("cannotReadFile");
-      hashProgress.textContent = state.hashError;
+      renderHashProgress();
+    }
+  }
+
+  function renderHashProgress() {
+    if (state.hashStatus === "idle") {
+      hashProgressWrap.hidden = true;
+      return;
+    }
+
+    const isReading = state.hashStatus === "reading";
+    hashProgressWrap.hidden = false;
+    hashProgressBar.hidden = !isReading;
+    hashProgressBar.setAttribute("aria-label", t("hashProgressLabel"));
+    hashProgressBar.setAttribute("aria-valuenow", String(state.hashPercent));
+    hashProgressFill.style.width = `${isReading ? state.hashPercent : 0}%`;
+
+    if (isReading) {
+      hashProgress.textContent = t("readingFile", { percent: state.hashPercent });
+    } else if (state.hashStatus === "ready") {
+      hashProgress.textContent = t("fingerprintReady");
+    } else if (state.hashStatus === "error") {
+      hashProgress.textContent = state.hashError || t("cannotReadFile");
     }
   }
 
@@ -671,11 +696,22 @@
     const isMatch = Boolean(state.match.is_match);
     const isMismatch = Boolean(state.match.mismatched_fields?.length);
 
-    setupSteps.classList.toggle("hidden", isMatch);
-    setStepState(stepInvite, hasFriend, !hasFriend);
-    setStepState(stepYourFile, hasLocalFile, !hasLocalFile);
-    setStepState(stepFriendFile, hasFriendFile, hasFriend && hasLocalFile && !hasFriendFile);
-    setStepState(stepMatch, isMatch, hasLocalFile && hasFriendFile && !isMatch && !isMismatch);
+    setupSteps.classList.remove("hidden");
+    const currentStep = isMatch
+      ? null
+      : !hasFriend
+        ? stepInvite
+        : !hasLocalFile
+          ? stepYourFile
+          : !hasFriendFile
+            ? stepFriendFile
+            : !isMismatch
+              ? stepMatch
+              : null;
+    setStepState(stepInvite, hasFriend || isMatch, currentStep === stepInvite);
+    setStepState(stepYourFile, hasLocalFile || isMatch, currentStep === stepYourFile);
+    setStepState(stepFriendFile, hasFriendFile || isMatch, currentStep === stepFriendFile);
+    setStepState(stepMatch, isMatch, currentStep === stepMatch);
   }
 
   function renderFileState() {
@@ -688,16 +724,23 @@
     fingerprintGrid.innerHTML = Object.entries(fingerprints)
       .map(([clientId, fingerprint]) => {
         const title = clientId === state.clientId ? t("you") : t("friend");
+        const hashText = fingerprint.sha256
+          ? escapeHtml(fingerprint.sha256)
+          : clientId === state.clientId && state.hashStatus === "reading"
+            ? `${t("hashPending")} ${state.hashPercent}%`
+            : t("hashPending");
         return `<article class="fingerprint-card">
           <h3>${title}</h3>
-          <dl>
-            <dt>${t("metaName")}</dt><dd class="file-name">${escapeHtml(fingerprint.name)}</dd>
-            <dt>${t("metaSize")}</dt><dd>${formatBytes(fingerprint.size_bytes)}</dd>
-            <dt>${t("metaType")}</dt><dd>${escapeHtml(fingerprint.mime_type)}</dd>
-            <dt>${t("metaDuration")}</dt><dd>${fingerprint.duration_seconds ? formatTime(fingerprint.duration_seconds) : "—"}</dd>
-            <dt>${t("metaResolution")}</dt><dd>${fingerprint.video_width ? `${fingerprint.video_width}×${fingerprint.video_height}` : "—"}</dd>
-            <dt>${t("metaHash")}</dt><dd class="file-hash">${fingerprint.sha256 ? escapeHtml(fingerprint.sha256) : t("hashPending")}</dd>
-          </dl>
+          <table class="fingerprint-table">
+            <tbody>
+              <tr><th>${t("metaName")}</th><td class="file-name">${escapeHtml(fingerprint.name)}</td></tr>
+              <tr><th>${t("metaSize")}</th><td>${formatBytes(fingerprint.size_bytes)}</td></tr>
+              <tr><th>${t("metaType")}</th><td>${escapeHtml(fingerprint.mime_type)}</td></tr>
+              <tr><th>${t("metaDuration")}</th><td>${fingerprint.duration_seconds ? formatTime(fingerprint.duration_seconds) : "—"}</td></tr>
+              <tr><th>${t("metaResolution")}</th><td>${fingerprint.video_width ? `${fingerprint.video_width}×${fingerprint.video_height}` : "—"}</td></tr>
+              <tr><th>${t("metaHash")}</th><td class="file-hash">${hashText}</td></tr>
+            </tbody>
+          </table>
         </article>`;
       })
       .join("");
@@ -793,10 +836,18 @@
     if (video.duration) {
       seekBar.value = String(Math.round((video.currentTime / video.duration) * 1000));
     }
-    playButton.textContent = video.paused ? t("play") : t("pause");
+    const isPlaying = !video.paused && !video.ended;
+    playButton.textContent = isPlaying ? t("pause") : t("play");
     playButton.setAttribute("aria-label", playButton.textContent);
     playButton.disabled = !state.match.is_match;
     seekBar.disabled = !state.match.is_match;
+    renderFullscreenButton();
+  }
+
+  function renderFullscreenButton() {
+    const label = isPlayerFullscreen() ? t("exitFullscreen") : t("fullscreen");
+    fullscreenButton.textContent = label;
+    fullscreenButton.setAttribute("aria-label", label);
   }
 
   createRoomButton.addEventListener("click", () => {
@@ -860,10 +911,19 @@
     handleSelectedFile(event.dataTransfer?.files?.[0]);
   });
 
-  playButton.addEventListener("click", () => {
+  playButton.addEventListener("click", async () => {
     if (!state.match.is_match) return;
-    if (video.paused) video.play();
-    else video.pause();
+    if (video.paused || video.ended) {
+      try {
+        await video.play();
+      } catch (error) {
+        updatePlayerUi();
+        return;
+      }
+    } else {
+      video.pause();
+    }
+    updatePlayerUi();
   });
 
   video.addEventListener("click", () => {
@@ -929,6 +989,7 @@
   });
 
   document.addEventListener("fullscreenchange", () => {
+    renderFullscreenButton();
     showPlayerControls();
     scheduleHidePlayerControls();
   });
@@ -974,6 +1035,8 @@
     sendPlaybackEvent("seek");
     updatePlayerUi();
   });
+  video.addEventListener("playing", updatePlayerUi);
+  video.addEventListener("ended", updatePlayerUi);
   video.addEventListener("timeupdate", () => {
     updatePlayerUi();
     syncAlternateAudio();

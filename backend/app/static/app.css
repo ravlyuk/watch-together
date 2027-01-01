@@ -216,16 +216,54 @@ input[type="text"],
   background: rgba(239, 139, 139, 0.12);
 }
 
+.side-block p {
+  margin: 0;
+}
+
+.connection-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 2px 0 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.connection-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.connection-status.connecting,
+.connection-status.reconnecting {
+  color: var(--wait);
+  border-color: rgba(215, 196, 163, 0.35);
+  background: rgba(215, 196, 163, 0.1);
+}
+
+.connection-status.connected {
+  color: var(--ok);
+  border-color: rgba(125, 206, 160, 0.45);
+  background: rgba(125, 206, 160, 0.12);
+}
+
 .invite-label {
   display: block;
-  margin-top: 12px;
+  margin: 4px 0 0;
   font-size: 13px;
 }
 
 .invite-row {
   display: grid;
   gap: 8px;
-  margin-top: 8px;
 }
 
 .invite-url {
@@ -233,8 +271,8 @@ input[type="text"],
   border: 1px solid var(--line);
   background: #0f1016;
   color: var(--text);
-  border-radius: 14px;
-  padding: 10px 12px;
+  border-radius: 12px;
+  padding: 8px 10px;
   font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -242,7 +280,7 @@ input[type="text"],
 }
 
 .invite-hint {
-  margin: 8px 0 0;
+  margin: 0;
   font-size: 13px;
   line-height: 1.4;
 }
@@ -339,6 +377,7 @@ input[type="text"],
 
 #copy-invite-button {
   white-space: nowrap;
+  padding: 8px 14px;
 }
 
 #room-code-label {
@@ -400,6 +439,27 @@ input[type="text"],
 .setup-steps li.current::before {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 4px rgba(232, 184, 109, 0.35);
+  animation: step-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes step-pulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 0 0 4px rgba(232, 184, 109, 0.28),
+      0 0 0 0 rgba(232, 184, 109, 0.38);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 4px rgba(232, 184, 109, 0.5),
+      0 0 0 6px rgba(232, 184, 109, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-steps li.current::before {
+    animation: none;
+  }
 }
 
 .setup-steps li.done {
@@ -451,38 +511,69 @@ input[type="text"],
   font-size: 14px;
 }
 
-.fingerprint-card dl {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px 10px;
-  margin: 0;
-  font-size: 12px;
+.fingerprint-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
 }
 
-.fingerprint-card dt {
+.fingerprint-table th,
+.fingerprint-table td {
+  padding: 7px 0;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+}
+
+.fingerprint-table th {
+  width: 1%;
+  padding-right: 16px;
   color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
-.fingerprint-card dd {
-  margin: 0;
-  text-align: right;
+.fingerprint-table td {
+  color: var(--text);
   overflow-wrap: anywhere;
   word-break: break-word;
-}
-
-.fingerprint-card dd.file-name,
-.fingerprint-card dd.file-hash {
-  grid-column: 1 / -1;
-  text-align: left;
-  color: var(--text);
   line-height: 1.4;
 }
 
-.fingerprint-card dd.file-hash {
+.fingerprint-table td.file-hash {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-size: 12px;
   overflow-wrap: anywhere;
   word-break: break-all;
+}
+
+.hash-progress-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.hash-progress-wrap[hidden],
+.hash-progress-bar[hidden] {
+  display: none;
+}
+
+.hash-progress-wrap .muted {
+  margin: 0;
+}
+
+.hash-progress-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.hash-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--accent-strong));
+  transition: width 120ms linear;
 }
 
 .stage {
@@ -538,6 +629,11 @@ input[type="text"],
 
 .player-shell.controls-hidden .subtitle-overlay {
   bottom: 28px;
+}
+
+.player-shell.controls-hidden .player-lock,
+.player-shell.controls-hidden .player-error {
+  inset: 0;
 }
 
 .player-shell:fullscreen {
@@ -631,9 +727,11 @@ input[type="text"],
   font-size: 13px;
 }
 
+.player-shell.locked.controls-hidden .player-controls,
 .player-shell.controls-hidden .player-controls {
   opacity: 0;
-  transform: translateY(12px);
+  visibility: hidden;
+  transform: translateY(100%);
   pointer-events: none;
 }
 
