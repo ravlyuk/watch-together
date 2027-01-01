@@ -17,7 +17,7 @@
   const MUTATION_DEBOUNCE_MS = 300;
   const MIN_VIDEO_AREA_PX = 120 * 90; // filters out hidden/1x1 ad & tracking videos
 
-  let settings = { serverUrl: "wss://watch-together-sync.fly.dev", roomId: "", enabled: false };
+  let settings = { serverUrl: "wss://watch-together.ravliuk.top", roomId: "", enabled: false };
   let socket = null;
   let trackedVideo = null;
   let clientId = null;

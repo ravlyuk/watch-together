@@ -24,7 +24,8 @@ messages between the room's members.
 
 ## Parts
 
-- [`backend/`](backend/README.md) — FastAPI + WebSocket signaling server.
+- [`backend/`](backend/README.md) — FastAPI + WebSocket signaling server,
+  plus the local-file cinema UI at `/`.
 - [`extension/`](extension) — Manifest V3 browser extension: a content
   script that finds the page's `<video>` element and keeps it in sync,
   plus a popup to set the server URL / room code.

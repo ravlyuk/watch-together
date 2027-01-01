@@ -16,6 +16,8 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 The server exposes:
 
+- `GET /` — local-file cinema UI. Each person picks a movie already on
+  their own laptop; the file is never uploaded.
 - `GET /health` — liveness check.
 - `GET /rooms/new` — mint a random room id, e.g. `{"room_id": "a1b2c3d4"}`.
 - `WS /ws/{room_id}` — join a room; see protocol below.
@@ -29,6 +31,7 @@ Client → server messages (discriminated by `type`):
 {"type": "event", "action": "pause", "current_time_seconds": 12.34, "playback_rate": 1.0}
 {"type": "event", "action": "seek", "current_time_seconds": 45.0, "playback_rate": 1.0}
 {"type": "ping", "client_sent_at_ms": 1712345678901}
+{"type": "file", "fingerprint": {"name": "movie.mp4", "size_bytes": 123, "mime_type": "video/mp4", "sha256": "<64 hex chars>", "duration_seconds": 120.0, "video_width": 1920, "video_height": 1080, "last_modified_ms": 0}}
 ```
 
 Server → client messages:
@@ -39,6 +42,7 @@ Server → client messages:
 {"type": "member_left", "client_id": "...", "member_count": 1}
 {"type": "sync", "action": "play", "current_time_seconds": 12.34, "playback_rate": 1.0, "origin_client_id": "...", "server_sent_at_ms": 1712345678950}
 {"type": "pong", "client_sent_at_ms": 1712345678901, "server_sent_at_ms": 1712345678950}
+{"type": "file_state", "files": {"<client_id>": {"name": "movie.mp4", "...": "..."}}, "match": {"is_match": true, "is_waiting_for_peer": false, "mismatched_fields": []}}
 ```
 
 Clients should use `ping`/`pong` round trips to estimate latency and adjust

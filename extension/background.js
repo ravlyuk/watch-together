@@ -3,7 +3,7 @@
 // service worker can be killed mid-session, which would drop playback sync.
 
 const DEFAULT_SETTINGS = {
-  serverUrl: "wss://watch-together-sync.fly.dev",
+  serverUrl: "wss://watch-together.ravliuk.top",
   roomId: "",
   enabled: false,
 };

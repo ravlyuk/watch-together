@@ -1,0 +1,580 @@
+(() => {
+  const PING_INTERVAL_MS = 5000;
+  const HEARTBEAT_INTERVAL_MS = 4000;
+  const SEEK_ECHO_THRESHOLD_SECONDS = 0.75;
+  const DRIFT_CORRECTION_THRESHOLD_SECONDS = 1.0;
+  const HASH_CHUNK_BYTES = 2 * 1024 * 1024;
+
+  const landingView = document.getElementById("landing-view");
+  const roomView = document.getElementById("room-view");
+  const createRoomButton = document.getElementById("create-room-button");
+  const joinForm = document.getElementById("join-form");
+  const joinRoomInput = document.getElementById("join-room-input");
+  const roomCodeLabel = document.getElementById("room-code-label");
+  const copyInviteButton = document.getElementById("copy-invite-button");
+  const connectionLabel = document.getElementById("connection-label");
+  const fileInput = document.getElementById("file-input");
+  const dropzone = document.getElementById("dropzone");
+  const dropzoneTitle = document.getElementById("dropzone-title");
+  const hashProgress = document.getElementById("hash-progress");
+  const matchBanner = document.getElementById("match-banner");
+  const fingerprintGrid = document.getElementById("fingerprint-grid");
+  const stageEmpty = document.getElementById("stage-empty");
+  const playerShell = document.getElementById("player-shell");
+  const video = document.getElementById("movie-player");
+  const playerLock = document.getElementById("player-lock");
+  const playerLockCopy = document.getElementById("player-lock-copy");
+  const playButton = document.getElementById("play-button");
+  const seekBar = document.getElementById("seek-bar");
+  const volumeBar = document.getElementById("volume-bar");
+  const fullscreenButton = document.getElementById("fullscreen-button");
+  const currentTimeLabel = document.getElementById("current-time-label");
+  const durationLabel = document.getElementById("duration-label");
+  const topbarMeta = document.getElementById("topbar-meta");
+  const roomPill = document.getElementById("room-pill");
+  const memberPill = document.getElementById("member-pill");
+  const latencyPill = document.getElementById("latency-pill");
+
+  const state = {
+    roomId: "",
+    clientId: "",
+    memberCount: 0,
+    latencyMs: null,
+    files: {},
+    match: { is_match: false, is_waiting_for_peer: true, mismatched_fields: [] },
+    localFingerprint: null,
+    objectUrl: "",
+    ignoreNextLocalEvent: false,
+    latencyOffsetMs: 0,
+  };
+
+  let socket = null;
+  let pingIntervalHandle = null;
+  let heartbeatIntervalHandle = null;
+  let socketGeneration = 0;
+
+  const MISMATCH_LABELS = {
+    name: "file name",
+    size_bytes: "file size",
+    mime_type: "file type",
+    sha256: "file contents",
+    duration_seconds: "duration",
+    resolution: "resolution",
+  };
+
+  function wsUrl(roomId) {
+    const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    return `${protocol}//${location.host}/ws/${roomId}`;
+  }
+
+  function formatBytes(sizeBytes) {
+    if (sizeBytes < 1024) return `${sizeBytes} B`;
+    const units = ["KB", "MB", "GB", "TB"];
+    let value = sizeBytes / 1024;
+    let unitIndex = 0;
+    while (value >= 1024 && unitIndex < units.length - 1) {
+      value /= 1024;
+      unitIndex += 1;
+    }
+    return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[unitIndex]}`;
+  }
+
+  function formatTime(totalSeconds) {
+    if (!Number.isFinite(totalSeconds)) return "0:00";
+    const seconds = Math.max(0, Math.floor(totalSeconds));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const rest = String(seconds % 60).padStart(2, "0");
+    return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
+  }
+
+  function setRoomInUrl(roomId) {
+    const url = new URL(location.href);
+    url.searchParams.set("room", roomId);
+    history.replaceState({}, "", url);
+  }
+
+  async function createRoom() {
+    const response = await fetch("/rooms/new");
+    const data = await response.json();
+    enterRoom(data.room_id);
+  }
+
+  function enterRoom(roomId) {
+    state.roomId = roomId.trim();
+    if (!state.roomId) return;
+    setRoomInUrl(state.roomId);
+    landingView.classList.add("hidden");
+    roomView.classList.remove("hidden");
+    topbarMeta.hidden = false;
+    roomCodeLabel.textContent = state.roomId;
+    roomPill.textContent = `Room ${state.roomId}`;
+    connectSocket();
+  }
+
+  function connectSocket() {
+    const generation = ++socketGeneration;
+    if (socket) socket.close();
+    socket = new WebSocket(wsUrl(state.roomId));
+    connectionLabel.textContent = "Connecting…";
+
+    socket.addEventListener("open", () => {
+      if (generation !== socketGeneration) return;
+      connectionLabel.textContent = "Connected";
+      pingIntervalHandle = setInterval(sendPing, PING_INTERVAL_MS);
+      sendPing();
+      if (state.localFingerprint) sendFingerprint(state.localFingerprint);
+    });
+
+    socket.addEventListener("message", (rawMessage) => {
+      const message = JSON.parse(rawMessage.data);
+      switch (message.type) {
+        case "room_state":
+          state.clientId = message.client_id;
+          updateMemberCount(message.member_count);
+          break;
+        case "member_joined":
+        case "member_left":
+          updateMemberCount(message.member_count);
+          break;
+        case "file_state":
+          state.files = message.files || {};
+          state.match = message.match;
+          renderFileState();
+          break;
+        case "sync":
+          if (message.origin_client_id !== state.clientId) applyRemoteSync(message);
+          break;
+        case "pong": {
+          const roundTripMs = Date.now() - message.client_sent_at_ms;
+          state.latencyMs = roundTripMs;
+          state.latencyOffsetMs =
+            Date.now() - message.client_sent_at_ms - (message.server_sent_at_ms - message.client_sent_at_ms);
+          latencyPill.textContent = `Latency ${roundTripMs} ms`;
+          break;
+        }
+        default:
+          break;
+      }
+    });
+
+    socket.addEventListener("close", () => {
+      if (generation !== socketGeneration) return;
+      connectionLabel.textContent = "Reconnecting…";
+      clearInterval(pingIntervalHandle);
+      setTimeout(connectSocket, 1500);
+    });
+  }
+
+  function sendPing() {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "ping", client_sent_at_ms: Date.now() }));
+  }
+
+  function sendFingerprint(fingerprint) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ type: "file", fingerprint }));
+  }
+
+  function sendPlaybackEvent(action) {
+    if (!state.match.is_match) return;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(
+      JSON.stringify({
+        type: "event",
+        action,
+        current_time_seconds: video.currentTime,
+        playback_rate: video.playbackRate || 1,
+      })
+    );
+  }
+
+  function sendHeartbeat() {
+    if (!state.match.is_match || video.paused) return;
+    sendPlaybackEvent("heartbeat");
+  }
+
+  function updateMemberCount(memberCount) {
+    state.memberCount = memberCount;
+    memberPill.textContent = memberCount === 1 ? "1 person" : `${memberCount} people`;
+  }
+
+  async function sha256File(file, onProgress) {
+    const hasher = new Sha256();
+    let offset = 0;
+    while (offset < file.size) {
+      const chunk = file.slice(offset, offset + HASH_CHUNK_BYTES);
+      const buffer = await chunk.arrayBuffer();
+      hasher.update(new Uint8Array(buffer));
+      offset += chunk.size;
+      onProgress(Math.min(1, offset / file.size));
+    }
+    return hasher.digestHex();
+  }
+
+  function readVideoMetadata(file) {
+    return new Promise((resolve, reject) => {
+      const probe = document.createElement("video");
+      const objectUrl = URL.createObjectURL(file);
+      probe.preload = "metadata";
+      probe.onloadedmetadata = () => {
+        const metadata = {
+          duration_seconds: probe.duration,
+          video_width: probe.videoWidth,
+          video_height: probe.videoHeight,
+        };
+        URL.revokeObjectURL(objectUrl);
+        resolve(metadata);
+      };
+      probe.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error("This browser cannot read that video file."));
+      };
+      probe.src = objectUrl;
+    });
+  }
+
+  async function handleSelectedFile(file) {
+    if (!file) return;
+    hashProgress.hidden = false;
+    hashProgress.textContent = "Reading file… 0%";
+
+    try {
+      const [sha256, metadata] = await Promise.all([
+        sha256File(file, (progress) => {
+          hashProgress.textContent = `Reading file… ${Math.round(progress * 100)}%`;
+        }),
+        readVideoMetadata(file),
+      ]);
+
+      if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+      state.objectUrl = URL.createObjectURL(file);
+      video.src = state.objectUrl;
+      video.load();
+
+      state.localFingerprint = {
+        name: file.name,
+        size_bytes: file.size,
+        mime_type: file.type || "application/octet-stream",
+        sha256,
+        duration_seconds: metadata.duration_seconds,
+        video_width: metadata.video_width,
+        video_height: metadata.video_height,
+        last_modified_ms: file.lastModified || 0,
+      };
+      sendFingerprint(state.localFingerprint);
+      dropzoneTitle.textContent = file.name;
+      hashProgress.textContent = "File fingerprint ready.";
+      renderFileState();
+    } catch (error) {
+      hashProgress.textContent = error.message || "Could not read that file.";
+    }
+  }
+
+  function renderFileState() {
+    const fingerprints = { ...state.files };
+    if (state.localFingerprint && state.clientId) {
+      fingerprints[state.clientId] = state.localFingerprint;
+    }
+
+    fingerprintGrid.innerHTML = Object.entries(fingerprints)
+      .map(([clientId, fingerprint]) => {
+        const title = clientId === state.clientId ? "You" : "Friend";
+        return `<article class="fingerprint-card">
+          <h3>${title}</h3>
+          <dl>
+            <dt>Name</dt><dd>${escapeHtml(fingerprint.name)}</dd>
+            <dt>Size</dt><dd>${formatBytes(fingerprint.size_bytes)}</dd>
+            <dt>Type</dt><dd>${escapeHtml(fingerprint.mime_type)}</dd>
+            <dt>Duration</dt><dd>${formatTime(fingerprint.duration_seconds)}</dd>
+            <dt>Resolution</dt><dd>${fingerprint.video_width}×${fingerprint.video_height}</dd>
+            <dt>SHA-256</dt><dd>${fingerprint.sha256.slice(0, 12)}…</dd>
+          </dl>
+        </article>`;
+      })
+      .join("");
+
+    const hasLocalFile = Boolean(state.localFingerprint);
+    stageEmpty.classList.toggle("hidden", hasLocalFile);
+    playerShell.classList.toggle("hidden", !hasLocalFile);
+
+    if (state.match.is_match) {
+      matchBanner.className = "match-banner ok";
+      matchBanner.textContent = "Files match. You can start the movie.";
+      playerLock.classList.add("hidden");
+    } else if (state.match.mismatched_fields?.length) {
+      matchBanner.className = "match-banner bad";
+      matchBanner.textContent = `Files do not match: ${state.match.mismatched_fields
+        .map((field) => MISMATCH_LABELS[field] || field)
+        .join(", ")}`;
+      playerLock.classList.remove("hidden");
+      playerLockCopy.textContent = "Playback is locked until both files are identical.";
+      video.pause();
+    } else {
+      matchBanner.className = "match-banner waiting";
+      matchBanner.textContent = hasLocalFile
+        ? "Waiting for your friend to choose the same file"
+        : "Choose your local movie to begin";
+      playerLock.classList.remove("hidden");
+      playerLockCopy.textContent = "Waiting for a matching file from your friend.";
+    }
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  function estimateRemoteTimeNow(message) {
+    const elapsedSinceServerMs = Date.now() - message.server_sent_at_ms + state.latencyOffsetMs;
+    const isLikelyPlaying = message.action === "play" || message.action === "heartbeat";
+    return isLikelyPlaying
+      ? message.current_time_seconds + (Math.max(elapsedSinceServerMs, 0) / 1000) * message.playback_rate
+      : message.current_time_seconds;
+  }
+
+  function applyRemoteSync(message) {
+    if (!state.match.is_match || !video.src) return;
+
+    if (message.action === "heartbeat") {
+      if (video.paused) return;
+      const expectedTime = estimateRemoteTimeNow(message);
+      if (Math.abs(video.currentTime - expectedTime) > DRIFT_CORRECTION_THRESHOLD_SECONDS) {
+        state.ignoreNextLocalEvent = true;
+        video.currentTime = expectedTime;
+      }
+      return;
+    }
+
+    const compensatedTime = estimateRemoteTimeNow(message);
+    state.ignoreNextLocalEvent = true;
+    if (Math.abs(video.currentTime - compensatedTime) > SEEK_ECHO_THRESHOLD_SECONDS) {
+      video.currentTime = compensatedTime;
+    }
+    if (video.playbackRate !== message.playback_rate) {
+      video.playbackRate = message.playback_rate;
+    }
+    if (message.action === "play") {
+      video.play().catch(() => {});
+    } else if (message.action === "pause") {
+      video.pause();
+    }
+  }
+
+  function updatePlayerUi() {
+    currentTimeLabel.textContent = formatTime(video.currentTime);
+    durationLabel.textContent = formatTime(video.duration);
+    if (video.duration) {
+      seekBar.value = String(Math.round((video.currentTime / video.duration) * 1000));
+    }
+    playButton.textContent = video.paused ? "Play" : "Pause";
+  }
+
+  createRoomButton.addEventListener("click", () => {
+    createRoom().catch(() => {
+      createRoomButton.textContent = "Could not create a room";
+    });
+  });
+
+  joinForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    enterRoom(joinRoomInput.value);
+  });
+
+  copyInviteButton.addEventListener("click", async () => {
+    const inviteUrl = `${location.origin}/?room=${state.roomId}`;
+    await navigator.clipboard.writeText(inviteUrl);
+    copyInviteButton.textContent = "Copied";
+    setTimeout(() => {
+      copyInviteButton.textContent = "Copy invite";
+    }, 1200);
+  });
+
+  fileInput.addEventListener("change", () => {
+    handleSelectedFile(fileInput.files?.[0]);
+  });
+
+  ["dragenter", "dragover"].forEach((eventName) => {
+    dropzone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach((eventName) => {
+    dropzone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      dropzone.classList.remove("dragover");
+    });
+  });
+  dropzone.addEventListener("drop", (event) => {
+    handleSelectedFile(event.dataTransfer?.files?.[0]);
+  });
+
+  playButton.addEventListener("click", () => {
+    if (!state.match.is_match) return;
+    if (video.paused) video.play();
+    else video.pause();
+  });
+
+  video.addEventListener("click", () => {
+    playButton.click();
+  });
+
+  seekBar.addEventListener("input", () => {
+    if (!state.match.is_match || !video.duration) return;
+    video.currentTime = (Number(seekBar.value) / 1000) * video.duration;
+  });
+
+  volumeBar.addEventListener("input", () => {
+    video.volume = Number(volumeBar.value);
+  });
+
+  fullscreenButton.addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else playerShell.requestFullscreen();
+  });
+
+  video.addEventListener("play", () => {
+    if (state.ignoreNextLocalEvent) {
+      state.ignoreNextLocalEvent = false;
+      updatePlayerUi();
+      return;
+    }
+    sendPlaybackEvent("play");
+    updatePlayerUi();
+  });
+  video.addEventListener("pause", () => {
+    if (state.ignoreNextLocalEvent) {
+      state.ignoreNextLocalEvent = false;
+      updatePlayerUi();
+      return;
+    }
+    sendPlaybackEvent("pause");
+    updatePlayerUi();
+  });
+  video.addEventListener("seeked", () => {
+    if (state.ignoreNextLocalEvent) {
+      state.ignoreNextLocalEvent = false;
+      updatePlayerUi();
+      return;
+    }
+    sendPlaybackEvent("seek");
+    updatePlayerUi();
+  });
+  video.addEventListener("timeupdate", updatePlayerUi);
+  video.addEventListener("loadedmetadata", updatePlayerUi);
+
+  document.addEventListener("keydown", (event) => {
+    if (!state.match.is_match || event.target instanceof HTMLInputElement) return;
+    if (event.code === "Space") {
+      event.preventDefault();
+      playButton.click();
+    } else if (event.code === "ArrowRight") {
+      video.currentTime = Math.min(video.duration || 0, video.currentTime + 5);
+    } else if (event.code === "ArrowLeft") {
+      video.currentTime = Math.max(0, video.currentTime - 5);
+    } else if (event.key === "f") {
+      fullscreenButton.click();
+    }
+  });
+
+  heartbeatIntervalHandle = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
+
+  const initialRoomId = new URLSearchParams(location.search).get("room");
+  if (initialRoomId) enterRoom(initialRoomId);
+
+  class Sha256 {
+    constructor() {
+      this._buffer = new Uint8Array(0);
+      this._bytesHashed = 0;
+      this._hash = new Uint32Array([
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+      ]);
+    }
+
+    update(chunk) {
+      const merged = new Uint8Array(this._buffer.length + chunk.length);
+      merged.set(this._buffer);
+      merged.set(chunk, this._buffer.length);
+      const completeLength = merged.length - (merged.length % 64);
+      for (let offset = 0; offset < completeLength; offset += 64) {
+        this._compress(merged.subarray(offset, offset + 64));
+      }
+      this._buffer = merged.subarray(completeLength);
+      this._bytesHashed += chunk.length;
+    }
+
+    digestHex() {
+      const bitLength = this._bytesHashed * 8;
+      const paddingLength = this._buffer.length < 56 ? 56 - this._buffer.length : 120 - this._buffer.length;
+      const tail = new Uint8Array(this._buffer.length + paddingLength + 8);
+      tail.set(this._buffer);
+      tail[this._buffer.length] = 0x80;
+      const view = new DataView(tail.buffer);
+      view.setUint32(tail.length - 4, bitLength, false);
+      for (let offset = 0; offset < tail.length; offset += 64) {
+        this._compress(tail.subarray(offset, offset + 64));
+      }
+      return Array.from(this._hash)
+        .map((word) => word.toString(16).padStart(8, "0"))
+        .join("");
+    }
+
+    _compress(chunk) {
+      const words = new Uint32Array(64);
+      const view = new DataView(chunk.buffer, chunk.byteOffset, 64);
+      for (let index = 0; index < 16; index += 1) words[index] = view.getUint32(index * 4, false);
+      for (let index = 16; index < 64; index += 1) {
+        const s0 = rotateRight(words[index - 15], 7) ^ rotateRight(words[index - 15], 18) ^ (words[index - 15] >>> 3);
+        const s1 = rotateRight(words[index - 2], 17) ^ rotateRight(words[index - 2], 19) ^ (words[index - 2] >>> 10);
+        words[index] = (words[index - 16] + s0 + words[index - 7] + s1) >>> 0;
+      }
+
+      let [a, b, c, d, e, f, g, h] = this._hash;
+      for (let index = 0; index < 64; index += 1) {
+        const S1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const temp1 = (h + S1 + ch + K[index] + words[index]) >>> 0;
+        const S0 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) >>> 0;
+        h = g;
+        g = f;
+        f = e;
+        e = (d + temp1) >>> 0;
+        d = c;
+        c = b;
+        b = a;
+        a = (temp1 + temp2) >>> 0;
+      }
+
+      this._hash[0] = (this._hash[0] + a) >>> 0;
+      this._hash[1] = (this._hash[1] + b) >>> 0;
+      this._hash[2] = (this._hash[2] + c) >>> 0;
+      this._hash[3] = (this._hash[3] + d) >>> 0;
+      this._hash[4] = (this._hash[4] + e) >>> 0;
+      this._hash[5] = (this._hash[5] + f) >>> 0;
+      this._hash[6] = (this._hash[6] + g) >>> 0;
+      this._hash[7] = (this._hash[7] + h) >>> 0;
+    }
+  }
+
+  function rotateRight(value, bits) {
+    return (value >>> bits) | (value << (32 - bits));
+  }
+
+  const K = new Uint32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ]);
+})();

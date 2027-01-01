@@ -7,6 +7,7 @@ const statusDetailsEl = document.getElementById("status-details");
 const detailVideoEl = document.getElementById("detail-video");
 const detailMembersEl = document.getElementById("detail-members");
 const detailLatencyEl = document.getElementById("detail-latency");
+const serverUrlHintEl = document.getElementById("server-url-hint");
 
 const STATUS_POLL_INTERVAL_MS = 1000;
 let statusPollHandle = null;
@@ -17,7 +18,7 @@ async function loadSettings() {
     "roomId",
     "enabled",
   ]);
-  serverUrlInput.value = serverUrl || "wss://watch-together-sync.fly.dev";
+  serverUrlInput.value = serverUrl || "wss://watch-together.ravliuk.top";
   roomIdInput.value = roomId || "";
   renderConnectionState(Boolean(enabled));
 }
@@ -27,6 +28,8 @@ function renderConnectionState(enabled) {
   toggleButton.classList.toggle("connected", enabled);
   statusEl.textContent = enabled ? "Connecting…" : "Disconnected";
   statusDetailsEl.classList.toggle("hidden", !enabled);
+  serverUrlInput.disabled = enabled;
+  serverUrlHintEl.classList.toggle("hidden", !enabled);
   if (!enabled) stopStatusPolling();
   else startStatusPolling();
 }

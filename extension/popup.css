@@ -27,6 +27,22 @@ input {
   margin-top: 2px;
 }
 
+input:disabled {
+  background: #f3f4f6;
+  color: #6b7280;
+  cursor: not-allowed;
+}
+
+.field-hint {
+  font-size: 11px;
+  color: #888;
+  margin: 4px 0 0;
+}
+
+.field-hint.hidden {
+  display: none;
+}
+
 .room-row {
   display: flex;
   gap: 6px;

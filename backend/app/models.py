@@ -12,6 +12,10 @@ those transitions -- if one side's video silently stalls/rebuffers for a
 few seconds mid-playback (which fires no "pause" DOM event), nothing else
 would notice the two videos have drifted apart. Heartbeats are periodic
 "here's roughly where I am" snapshots that let the other side self-correct.
+
+Local-file rooms also exchange a fingerprint of each person's movie
+(name, size, hash, duration, resolution). The file itself never leaves
+the laptop.
 """
 
 from __future__ import annotations
@@ -47,8 +51,28 @@ class ClientHello(BaseModel):
     display_name: str = "anonymous"
 
 
+class FileFingerprint(BaseModel):
+    """Identity of a movie file that stays on the viewer's own machine."""
+
+    name: str = Field(min_length=1, max_length=512)
+    size_bytes: Annotated[int, Field(ge=0)]
+    mime_type: str = Field(min_length=1, max_length=255)
+    sha256: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    duration_seconds: Annotated[float, Field(ge=0)]
+    video_width: Annotated[int, Field(ge=0)]
+    video_height: Annotated[int, Field(ge=0)]
+    last_modified_ms: Annotated[int, Field(ge=0)] = 0
+
+
+class ClientFile(BaseModel):
+    """A client announcing the local file it selected for this room."""
+
+    type: Literal["file"] = "file"
+    fingerprint: FileFingerprint
+
+
 ClientMessage = Annotated[
-    ClientEvent | ClientPing | ClientHello,
+    ClientEvent | ClientPing | ClientHello | ClientFile,
     Field(discriminator="type"),
 ]
 
@@ -87,6 +111,22 @@ class ServerMemberEvent(BaseModel):
     type: Literal["member_joined", "member_left"]
     client_id: str
     member_count: int
+
+
+class FileMatchResult(BaseModel):
+    """Outcome of comparing every fingerprint currently in the room."""
+
+    is_match: bool
+    is_waiting_for_peer: bool
+    mismatched_fields: list[str]
+
+
+class ServerFileState(BaseModel):
+    """Broadcast whenever someone selects a file or the match result changes."""
+
+    type: Literal["file_state"] = "file_state"
+    files: dict[str, FileFingerprint]
+    match: FileMatchResult
 
 
 def generate_client_id() -> str:

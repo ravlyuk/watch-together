@@ -12,12 +12,15 @@ from dataclasses import dataclass, field
 
 from fastapi import WebSocket
 
+from app.models import FileFingerprint
+
 
 @dataclass
 class RoomMember:
     client_id: str
     websocket: WebSocket
     display_name: str = "anonymous"
+    fingerprint: FileFingerprint | None = None
 
 
 @dataclass
@@ -29,6 +32,13 @@ class Room:
     @property
     def member_count(self) -> int:
         return len(self.members)
+
+    def fingerprints_by_client_id(self) -> dict[str, FileFingerprint]:
+        return {
+            client_id: member.fingerprint
+            for client_id, member in self.members.items()
+            if member.fingerprint is not None
+        }
 
 
 class RoomManager:
@@ -79,6 +89,17 @@ class RoomManager:
                 self._rooms.pop(room_id, None)
             return None
         return room
+
+    async def set_fingerprint(
+        self,
+        room: Room,
+        client_id: str,
+        fingerprint: FileFingerprint,
+    ) -> None:
+        async with room.lock:
+            member = room.members.get(client_id)
+            if member is not None:
+                member.fingerprint = fingerprint
 
     async def broadcast(
         self,
