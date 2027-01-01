@@ -28,9 +28,16 @@
   const stepMatch = document.getElementById("step-match");
   const matchBanner = document.getElementById("match-banner");
   const fingerprintGrid = document.getElementById("fingerprint-grid");
+  const fileDetails = document.getElementById("file-details");
   const stageEmpty = document.getElementById("stage-empty");
   const playerShell = document.getElementById("player-shell");
   const video = document.getElementById("movie-player");
+  const altAudio = document.getElementById("alt-audio");
+  const subtitleOverlay = document.getElementById("subtitle-overlay");
+  const audioTrackButton = document.getElementById("audio-track-button");
+  const subtitleTrackButton = document.getElementById("subtitle-track-button");
+  const audioTrackList = document.getElementById("audio-track-list");
+  const subtitleTrackList = document.getElementById("subtitle-track-list");
   const playerLock = document.getElementById("player-lock");
   const playerLockCopy = document.getElementById("player-lock-copy");
   const playerError = document.getElementById("player-error");
@@ -67,6 +74,14 @@
     hashError: "",
     createRoomFailed: false,
     inviteCopied: false,
+    localFile: null,
+    audioTracks: [],
+    subtitleTracks: [],
+    selectedAudioId: null,
+    selectedSubtitleId: null,
+    defaultAudioId: null,
+    usingAlternateAudio: false,
+    trackStatus: "",
   };
 
   let socket = null;
@@ -77,6 +92,8 @@
   let fileLoadGeneration = 0;
   let hashWorker = null;
   let controlsHideTimeoutHandle = null;
+  let alternateAudioUrl = "";
+  const extractedAudioCache = new Map();
 
   const MISMATCH_LABEL_KEYS = {
     name: "mismatchName",
@@ -156,6 +173,7 @@
     }
     updateMemberCount(state.memberCount);
     renderFileState();
+    renderTrackMenus();
     updatePlayerUi();
   }
 
@@ -347,7 +365,7 @@
     return new Promise((resolve, reject) => {
       if (hashWorker) hashWorker.terminate();
       try {
-        hashWorker = new Worker("/static/hash_worker.js?v=ui3");
+        hashWorker = new Worker("/static/hash_worker.js?v=trk1");
       } catch (error) {
         sha256File(file, onProgress).then(resolve, reject);
         return;
@@ -399,9 +417,188 @@
     });
   }
 
+  function waitForMediaLibrary() {
+    if (window.Mediabunny) return Promise.resolve();
+    return new Promise((resolve) => {
+      window.addEventListener("mediabunny-ready", () => resolve(), { once: true });
+    });
+  }
+
+  function closeTrackMenus() {
+    audioTrackList.classList.add("hidden");
+    subtitleTrackList.classList.add("hidden");
+  }
+
+  function renderTrackMenus() {
+    const tracksApi = window.WatchTogetherTracks;
+    audioTrackList.innerHTML = "";
+    subtitleTrackList.innerHTML = "";
+
+    if (!state.audioTracks.length) {
+      const empty = document.createElement("button");
+      empty.type = "button";
+      empty.disabled = true;
+      empty.textContent = t("noAudioTracks");
+      audioTrackList.appendChild(empty);
+    } else {
+      state.audioTracks.forEach((track, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = tracksApi.trackLabel(track, index, state.language);
+        button.classList.toggle("active", track.id === state.selectedAudioId);
+        button.addEventListener("click", () => selectAudioTrack(track.id));
+        audioTrackList.appendChild(button);
+      });
+    }
+
+    const offButton = document.createElement("button");
+    offButton.type = "button";
+    offButton.textContent = t("subtitlesOff");
+    offButton.classList.toggle("active", state.selectedSubtitleId == null);
+    offButton.addEventListener("click", () => selectSubtitleTrack(null));
+    subtitleTrackList.appendChild(offButton);
+
+    if (!state.subtitleTracks.length) {
+      const empty = document.createElement("button");
+      empty.type = "button";
+      empty.disabled = true;
+      empty.textContent = t("noSubtitles");
+      subtitleTrackList.appendChild(empty);
+    } else {
+      state.subtitleTracks.forEach((track, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = track.isSupported
+          ? tracksApi.trackLabel(track, index, state.language)
+          : `${tracksApi.trackLabel(track, index, state.language)} · ${t("unsupportedSubtitles")}`;
+        button.disabled = !track.isSupported;
+        button.classList.toggle("active", track.id === state.selectedSubtitleId);
+        button.addEventListener("click", () => selectSubtitleTrack(track.id));
+        subtitleTrackList.appendChild(button);
+      });
+    }
+  }
+
+  function renderSubtitleOverlay() {
+    const tracksApi = window.WatchTogetherTracks;
+    const track = state.subtitleTracks.find((item) => item.id === state.selectedSubtitleId);
+    const cue = track ? tracksApi.cueAtTime(track.cues, video.currentTime) : null;
+    subtitleOverlay.textContent = cue?.text || "";
+    subtitleOverlay.classList.toggle("hidden", !cue);
+  }
+
+  function syncAlternateAudio() {
+    if (!state.usingAlternateAudio) return;
+    altAudio.volume = video.volume;
+    altAudio.playbackRate = video.playbackRate || 1;
+    if (Math.abs(altAudio.currentTime - video.currentTime) > 0.2) {
+      altAudio.currentTime = video.currentTime;
+    }
+    if (video.paused && !altAudio.paused) altAudio.pause();
+    if (!video.paused && altAudio.paused) altAudio.play().catch(() => {});
+  }
+
+  function stopAlternateAudio() {
+    state.usingAlternateAudio = false;
+    altAudio.pause();
+    altAudio.removeAttribute("src");
+    altAudio.load();
+    if (alternateAudioUrl) {
+      URL.revokeObjectURL(alternateAudioUrl);
+      alternateAudioUrl = "";
+    }
+    video.muted = false;
+  }
+
+  async function selectAudioTrack(trackId) {
+    closeTrackMenus();
+    if (trackId === state.selectedAudioId) return;
+    const nativeTracks = video.audioTracks;
+    if (nativeTracks && nativeTracks.length === state.audioTracks.length && nativeTracks.length > 1) {
+      for (let index = 0; index < nativeTracks.length; index += 1) {
+        nativeTracks[index].enabled = state.audioTracks[index].id === trackId;
+      }
+      state.selectedAudioId = trackId;
+      stopAlternateAudio();
+      renderTrackMenus();
+      return;
+    }
+
+    if (trackId === state.defaultAudioId) {
+      state.selectedAudioId = trackId;
+      stopAlternateAudio();
+      renderTrackMenus();
+      return;
+    }
+
+    if (!state.localFile) return;
+    state.trackStatus = t("preparingAudio");
+    playerError.textContent = state.trackStatus;
+    playerError.classList.remove("hidden");
+    try {
+      let blob = extractedAudioCache.get(trackId);
+      if (!blob) {
+        blob = await window.WatchTogetherTracks.extractAudioTrackBlob(state.localFile, trackId);
+        extractedAudioCache.set(trackId, blob);
+      }
+      stopAlternateAudio();
+      alternateAudioUrl = URL.createObjectURL(blob);
+      altAudio.src = alternateAudioUrl;
+      altAudio.volume = video.volume;
+      video.muted = true;
+      state.usingAlternateAudio = true;
+      state.selectedAudioId = trackId;
+      altAudio.currentTime = video.currentTime;
+      if (!video.paused) await altAudio.play().catch(() => {});
+      playerError.classList.add("hidden");
+    } catch (error) {
+      state.trackStatus = t("audioTrackFailed");
+      playerError.textContent = state.trackStatus;
+      playerError.classList.remove("hidden");
+    }
+    renderTrackMenus();
+  }
+
+  function selectSubtitleTrack(trackId) {
+    closeTrackMenus();
+    state.selectedSubtitleId = trackId;
+    renderTrackMenus();
+    renderSubtitleOverlay();
+  }
+
+  async function loadMediaTracks(file, generation) {
+    state.audioTracks = [];
+    state.subtitleTracks = [];
+    state.selectedAudioId = null;
+    state.selectedSubtitleId = null;
+    state.defaultAudioId = null;
+    extractedAudioCache.clear();
+    stopAlternateAudio();
+    renderTrackMenus();
+    renderSubtitleOverlay();
+    try {
+      await waitForMediaLibrary();
+      const [audioTracks, subtitleTracks] = await Promise.all([
+        window.WatchTogetherTracks.listAudioTracks(file),
+        window.WatchTogetherTracks.listSubtitleTracks(file),
+      ]);
+      if (generation !== fileLoadGeneration) return;
+      state.audioTracks = audioTracks;
+      state.subtitleTracks = subtitleTracks;
+      const defaultAudio = audioTracks.find((track) => track.isDefault) || audioTracks[0] || null;
+      state.defaultAudioId = defaultAudio?.id ?? null;
+      state.selectedAudioId = state.defaultAudioId;
+      renderTrackMenus();
+    } catch (error) {
+      if (generation !== fileLoadGeneration) return;
+      renderTrackMenus();
+    }
+  }
+
   async function handleSelectedFile(file) {
     if (!file) return;
     const generation = ++fileLoadGeneration;
+    state.localFile = file;
     hashProgress.hidden = false;
     state.hashStatus = "reading";
     state.hashPercent = 0;
@@ -415,6 +612,7 @@
     state.objectUrl = URL.createObjectURL(file);
     video.src = state.objectUrl;
     video.load();
+    loadMediaTracks(file, generation);
 
     state.localFingerprint = {
       name: file.name,
@@ -486,6 +684,7 @@
       fingerprints[state.clientId] = state.localFingerprint;
     }
 
+    fileDetails.classList.toggle("hidden", Object.keys(fingerprints).length === 0);
     fingerprintGrid.innerHTML = Object.entries(fingerprints)
       .map(([clientId, fingerprint]) => {
         const title = clientId === state.clientId ? t("you") : t("friend");
@@ -497,7 +696,7 @@
             <dt>${t("metaType")}</dt><dd>${escapeHtml(fingerprint.mime_type)}</dd>
             <dt>${t("metaDuration")}</dt><dd>${fingerprint.duration_seconds ? formatTime(fingerprint.duration_seconds) : "—"}</dd>
             <dt>${t("metaResolution")}</dt><dd>${fingerprint.video_width ? `${fingerprint.video_width}×${fingerprint.video_height}` : "—"}</dd>
-            <dt>${t("metaHash")}</dt><dd>${fingerprint.sha256 ? `${fingerprint.sha256.slice(0, 12)}…` : t("hashPending")}</dd>
+            <dt>${t("metaHash")}</dt><dd class="file-hash">${fingerprint.sha256 ? escapeHtml(fingerprint.sha256) : t("hashPending")}</dd>
           </dl>
         </article>`;
       })
@@ -678,6 +877,27 @@
 
   volumeBar.addEventListener("input", () => {
     video.volume = Number(volumeBar.value);
+    altAudio.volume = video.volume;
+  });
+
+  audioTrackButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const shouldOpen = audioTrackList.classList.contains("hidden");
+    closeTrackMenus();
+    audioTrackList.classList.toggle("hidden", !shouldOpen);
+    showPlayerControls();
+  });
+
+  subtitleTrackButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const shouldOpen = subtitleTrackList.classList.contains("hidden");
+    closeTrackMenus();
+    subtitleTrackList.classList.toggle("hidden", !shouldOpen);
+    showPlayerControls();
+  });
+
+  document.addEventListener("click", () => {
+    closeTrackMenus();
   });
 
   function isPlayerFullscreen() {
@@ -691,6 +911,10 @@
   function scheduleHidePlayerControls() {
     clearTimeout(controlsHideTimeoutHandle);
     if (!isPlayerFullscreen()) {
+      showPlayerControls();
+      return;
+    }
+    if (!audioTrackList.classList.contains("hidden") || !subtitleTrackList.classList.contains("hidden")) {
       showPlayerControls();
       return;
     }
@@ -750,7 +974,15 @@
     sendPlaybackEvent("seek");
     updatePlayerUi();
   });
-  video.addEventListener("timeupdate", updatePlayerUi);
+  video.addEventListener("timeupdate", () => {
+    updatePlayerUi();
+    syncAlternateAudio();
+    renderSubtitleOverlay();
+  });
+  video.addEventListener("seeked", syncAlternateAudio);
+  video.addEventListener("play", syncAlternateAudio);
+  video.addEventListener("pause", syncAlternateAudio);
+  video.addEventListener("ratechange", syncAlternateAudio);
   video.addEventListener("loadedmetadata", updatePlayerUi);
   video.addEventListener("loadeddata", () => {
     playerError.classList.add("hidden");

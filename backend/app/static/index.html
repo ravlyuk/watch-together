@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Watch Together</title>
-    <link rel="stylesheet" href="/static/app.css?v=ui3" />
+    <link rel="stylesheet" href="/static/app.css?v=wide1" />
   </head>
   <body>
     <div class="app">
@@ -86,7 +86,6 @@
                 <li id="step-match" data-i18n="stepMatch">Файли мають синхронізуватись</li>
               </ol>
               <div id="match-banner" class="match-banner waiting">Чекаємо на обидва файли</div>
-              <div class="fingerprint-grid" id="fingerprint-grid"></div>
             </div>
           </aside>
 
@@ -98,6 +97,8 @@
 
             <div class="player-shell hidden" id="player-shell">
               <video id="movie-player" playsinline preload="metadata"></video>
+              <audio id="alt-audio" preload="auto"></audio>
+              <div class="subtitle-overlay hidden" id="subtitle-overlay"></div>
               <div class="player-error hidden" id="player-error"></div>
               <div class="player-lock" id="player-lock">
                 <p id="player-lock-copy">Чекаємо на відповідний файл від друга.</p>
@@ -111,14 +112,33 @@
                   <span data-i18n="volume">Звук</span>
                   <input id="volume-bar" type="range" min="0" max="1" step="0.01" value="1" />
                 </label>
+                <div class="track-menu">
+                  <button class="icon-btn" id="audio-track-button" type="button" data-i18n="audioTracks">Аудіо</button>
+                  <div class="track-list hidden" id="audio-track-list"></div>
+                </div>
+                <div class="track-menu">
+                  <button class="icon-btn" id="subtitle-track-button" type="button" data-i18n="subtitles">Субтитри</button>
+                  <div class="track-list hidden" id="subtitle-track-list"></div>
+                </div>
                 <button class="icon-btn" id="fullscreen-button" type="button" data-i18n="fullscreen">На весь екран</button>
               </div>
             </div>
           </section>
+
+          <section class="panel file-details hidden" id="file-details">
+            <div class="fingerprint-grid" id="fingerprint-grid"></div>
+          </section>
         </section>
       </main>
     </div>
-    <script src="/static/i18n.js?v=ui3"></script>
-    <script src="/static/app.js?v=ui3"></script>
+    <script src="/static/i18n.js?v=sha1"></script>
+    <script type="module">
+      import * as Mediabunny from "/static/mediabunny.min.mjs?v=trk1";
+      globalThis.Mediabunny = Mediabunny;
+      globalThis[Symbol.for("mediabunny:workerUrl")] = "/static/mediabunny.worker.js?v=trk1";
+      globalThis.dispatchEvent(new Event("mediabunny-ready"));
+    </script>
+    <script src="/static/media_tracks.js?v=trk3"></script>
+    <script src="/static/app.js?v=wide1"></script>
   </body>
 </html>
