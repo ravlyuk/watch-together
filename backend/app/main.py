@@ -59,32 +59,52 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 _client_message_adapter: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
-_PLAYER_CACHE_HEADERS = {"Cache-Control": "no-cache"}
+_NO_CACHE_HEADERS = {"Cache-Control": "no-cache"}
+_IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
 
 def _now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _cache_control_for(request: Request, status_code: int) -> str | None:
+    """Cache HTML and live endpoints cautiously, and versioned static files for a long time."""
+
+    if status_code >= 400:
+        return "no-store"
+
+    path = request.url.path
+    if path in {"/health", "/rooms/new"}:
+        return "no-store"
+    if path in {"/", "/favicon.ico"}:
+        return "no-cache"
+    if path.startswith("/static/"):
+        if request.query_params.get("v"):
+            return _IMMUTABLE_CACHE_CONTROL
+        return "no-cache"
+    return None
+
+
 @app.middleware("http")
-async def revalidate_player_assets(
+async def apply_cache_headers(
     request: Request,
     call_next: Callable[[Request], Awaitable[Response]],
 ) -> Response:
     response = await call_next(request)
-    if request.url.path in {"/", "/favicon.ico"} or request.url.path.startswith("/static/"):
-        response.headers["Cache-Control"] = "no-cache"
+    cache_control = _cache_control_for(request, response.status_code)
+    if cache_control is not None:
+        response.headers["Cache-Control"] = cache_control
     return response
 
 
 @app.get("/")
 def player_page() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html", headers=_PLAYER_CACHE_HEADERS)
+    return FileResponse(STATIC_DIR / "index.html", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/favicon.ico")
 def favicon() -> FileResponse:
-    return FileResponse(STATIC_DIR / "favicon.ico", headers=_PLAYER_CACHE_HEADERS)
+    return FileResponse(STATIC_DIR / "favicon.ico", headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/health")

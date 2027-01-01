@@ -62,6 +62,9 @@ class FileFingerprint(BaseModel):
     video_width: Annotated[int, Field(ge=0)]
     video_height: Annotated[int, Field(ge=0)]
     last_modified_ms: Annotated[int, Field(ge=0)] = 0
+    video_codec: str = Field(default="", max_length=64)
+    audio_codec: str = Field(default="", max_length=128)
+    bitrate_bps: Annotated[int, Field(ge=0)] = 0
 
 
 class ClientFile(BaseModel):

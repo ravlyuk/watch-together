@@ -31,7 +31,7 @@ Client → server messages (discriminated by `type`):
 {"type": "event", "action": "pause", "current_time_seconds": 12.34, "playback_rate": 1.0}
 {"type": "event", "action": "seek", "current_time_seconds": 45.0, "playback_rate": 1.0}
 {"type": "ping", "client_sent_at_ms": 1712345678901}
-{"type": "file", "fingerprint": {"name": "movie.mp4", "size_bytes": 123, "mime_type": "video/mp4", "sha256": "<64 hex chars>", "duration_seconds": 120.0, "video_width": 1920, "video_height": 1080, "last_modified_ms": 0}}
+{"type": "file", "fingerprint": {"name": "movie.mp4", "size_bytes": 123, "mime_type": "video/mp4", "sha256": "<64 hex chars>", "duration_seconds": 120.0, "video_width": 1920, "video_height": 1080, "last_modified_ms": 0, "video_codec": "H.264", "audio_codec": "AAC", "bitrate_bps": 4500000}}
 ```
 
 Server → client messages:

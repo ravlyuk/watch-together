@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Watch Together</title>
-    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
-    <link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png" />
-    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
+    <link rel="icon" href="/static/favicon.svg?v=icon1" type="image/svg+xml" />
+    <link rel="icon" href="/static/favicon-32.png?v=icon1" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=icon1" />
     <link rel="stylesheet" href="/static/app.css?v=pulse1" />
   </head>
   <body>
@@ -75,7 +75,7 @@
               <label class="dropzone" id="dropzone">
                 <input id="file-input" type="file" accept="video/*,.mkv,.mp4,.webm,.mov" />
                 <span class="dropzone-title" id="dropzone-title">Оберіть локальний фільм</span>
-                <span class="dropzone-copy" id="dropzone-copy" data-i18n="dropzoneCopy">Перетягніть файл сюди або натисніть, щоб вибрати. Він не залишає цей комп'ютер.</span>
+                <span class="dropzone-copy" id="dropzone-copy" data-i18n="dropzoneCopy">Перетягніть файл сюди або натисніть, щоб вибрати.</span>
               </label>
               <div class="hash-progress-wrap" id="hash-progress-wrap" hidden>
                 <p class="muted" id="hash-progress">Перевірка файлу…</p>
@@ -101,7 +101,7 @@
                 <li id="step-friend-file" data-i18n="stepFriendFile">Дочекайтесь файлу друга</li>
                 <li id="step-match" data-i18n="stepMatch">Файли мають синхронізуватись</li>
               </ol>
-              <div id="match-banner" class="match-banner waiting">Чекаємо на обидва файли</div>
+              <div id="match-banner" class="match-banner waiting hidden">Чекаємо на обидва файли</div>
             </div>
           </aside>
 
@@ -147,14 +147,14 @@
         </section>
       </main>
     </div>
-    <script src="/static/i18n.js?v=room1"></script>
+    <script src="/static/i18n.js?v=meta1"></script>
     <script type="module">
       import * as Mediabunny from "/static/mediabunny.min.mjs?v=trk1";
       globalThis.Mediabunny = Mediabunny;
       globalThis[Symbol.for("mediabunny:workerUrl")] = "/static/mediabunny.worker.js?v=trk1";
       globalThis.dispatchEvent(new Event("mediabunny-ready"));
     </script>
-    <script src="/static/media_tracks.js?v=trk3"></script>
-    <script src="/static/app.js?v=pulse1"></script>
+    <script src="/static/media_tracks.js?v=meta1"></script>
+    <script src="/static/app.js?v=meta1"></script>
   </body>
 </html>

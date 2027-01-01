@@ -558,12 +558,237 @@
     return cues.find((cue) => currentTime >= cue.start && currentTime < cue.end) || null;
   }
 
+  const CODEC_LABELS = {
+    avc: "H.264",
+    avc1: "H.264",
+    avc3: "H.264",
+    h264: "H.264",
+    "v_mpeg4/iso/avc": "H.264",
+    hevc: "HEVC",
+    hvc1: "HEVC",
+    hev1: "HEVC",
+    "v_mpegh/iso/hevc": "HEVC",
+    av1: "AV1",
+    av01: "AV1",
+    v_av1: "AV1",
+    vp9: "VP9",
+    vp09: "VP9",
+    v_vp9: "VP9",
+    vp8: "VP8",
+    v_vp8: "VP8",
+    aac: "AAC",
+    mp4a: "AAC",
+    a_aac: "AAC",
+    ac3: "AC-3",
+    "ac-3": "AC-3",
+    a_ac3: "AC-3",
+    eac3: "E-AC-3",
+    "ec-3": "E-AC-3",
+    a_eac3: "E-AC-3",
+    dts: "DTS",
+    dtsc: "DTS",
+    dtsh: "DTS-HD",
+    dtsl: "DTS-HD",
+    dtse: "DTS",
+    a_dts: "DTS",
+    truehd: "TrueHD",
+    a_truehd: "TrueHD",
+    opus: "Opus",
+    a_opus: "Opus",
+    vorbis: "Vorbis",
+    a_vorbis: "Vorbis",
+    flac: "FLAC",
+    flac_: "FLAC",
+    a_flac: "FLAC",
+    mp3: "MP3",
+    ".mp3": "MP3",
+    a_mpeg: "MP3",
+    "a_mpeg/l3": "MP3",
+  };
+
+  function codecLabel(codec) {
+    const normalized = String(codec || "").trim().toLowerCase();
+    if (!normalized) return "";
+    if (CODEC_LABELS[normalized]) return CODEC_LABELS[normalized];
+    if (normalized.startsWith("v_mpeg4/iso/avc")) return "H.264";
+    if (normalized.startsWith("v_mpegh/iso/hevc")) return "HEVC";
+    if (normalized.startsWith("a_aac")) return "AAC";
+    if (normalized.startsWith("a_dts")) return normalized.includes("hd") ? "DTS-HD" : "DTS";
+    if (normalized.startsWith("a_ac3")) return "AC-3";
+    if (normalized.startsWith("a_eac3")) return "E-AC-3";
+    if (normalized.startsWith("a_truehd")) return "TrueHD";
+    return String(codec).trim();
+  }
+
+  function uniqueCodecLabels(codecs) {
+    const labels = [];
+    for (const codec of codecs) {
+      const label = codecLabel(codec);
+      if (label && !labels.includes(label)) labels.push(label);
+    }
+    return labels.join(" · ");
+  }
+
+  async function detectContainer(file) {
+    const header = await readBytes(file, 0, 16);
+    const isMp4 = header.length >= 8 && ["ftyp", "moov", "mdat", "free"].includes(fourCc(header, 4));
+    const isMkv = header[0] === 0x1a && header[1] === 0x45 && header[2] === 0xdf && header[3] === 0xa3;
+    if (isMp4) return "mp4";
+    if (isMkv) return "mkv";
+    return "";
+  }
+
+  async function readMp4MediaInfo(file) {
+    const moov = await findMp4Box(file, 0, file.size, "moov");
+    if (!moov) return { videoCodecs: [], audioCodecs: [] };
+    const videoCodecs = [];
+    const audioCodecs = [];
+    for await (const box of iterateMp4Boxes(file, moov.contentStart, moov.contentEnd)) {
+      if (box.type !== "trak") continue;
+      const track = await readMp4Track(file, box);
+      if (!track?.codec) continue;
+      if (track.handler === "vide") videoCodecs.push(track.codec);
+      if (track.handler === "soun") audioCodecs.push(track.codec);
+    }
+    return { videoCodecs, audioCodecs };
+  }
+
+  async function readMkvMediaInfo(file) {
+    let offset = 0;
+    let segment = null;
+    while (offset < file.size) {
+      const element = await readEbmlElement(file, offset, file.size);
+      if (!element) break;
+      if (element.id === MKV_IDS.segment) {
+        segment = element;
+        break;
+      }
+      offset = element.nextOffset;
+    }
+    if (!segment) return { videoCodecs: [], audioCodecs: [] };
+
+    const videoCodecs = [];
+    const audioCodecs = [];
+    offset = segment.contentStart;
+    while (offset < segment.contentEnd) {
+      const element = await readEbmlElement(file, offset, segment.contentEnd);
+      if (!element) break;
+      if (element.id === MKV_IDS.tracks) {
+        let trackOffset = element.contentStart;
+        while (trackOffset < element.contentEnd) {
+          const trackEntry = await readEbmlElement(file, trackOffset, element.contentEnd);
+          if (!trackEntry) break;
+          if (trackEntry.id === MKV_IDS.trackEntry) {
+            let trackType = 0;
+            let codec = "";
+            let fieldOffset = trackEntry.contentStart;
+            while (fieldOffset < trackEntry.contentEnd) {
+              const field = await readEbmlElement(file, fieldOffset, trackEntry.contentEnd);
+              if (!field) break;
+              const payload = await readBytes(file, field.contentStart, field.contentEnd - field.contentStart);
+              if (field.id === MKV_IDS.trackType) trackType = payload[0] || 0;
+              if (field.id === MKV_IDS.codecId) codec = decodeText(payload);
+              fieldOffset = field.nextOffset;
+            }
+            if (trackType === 1 && codec) videoCodecs.push(codec);
+            if (trackType === 2 && codec) audioCodecs.push(codec);
+          }
+          trackOffset = trackEntry.nextOffset;
+        }
+      }
+      offset = element.nextOffset;
+    }
+    return { videoCodecs, audioCodecs };
+  }
+
+  async function readContainerMediaInfo(file) {
+    const container = await detectContainer(file);
+    if (container === "mp4") return readMp4MediaInfo(file);
+    if (container === "mkv") return readMkvMediaInfo(file);
+    return { videoCodecs: [], audioCodecs: [] };
+  }
+
+  async function readLibraryMediaInfo(file) {
+    const mediabunny = window.Mediabunny;
+    if (!mediabunny) return null;
+    const input = new mediabunny.Input({
+      formats: mediabunny.ALL_FORMATS,
+      source: new mediabunny.BlobSource(file),
+    });
+    try {
+      if (!(await input.canRead())) return null;
+      const videoTrack = await input.getPrimaryVideoTrack();
+      const audioTracks = await input.getAudioTracks();
+      const videoCodecs = [];
+      const audioCodecs = [];
+      let durationSeconds = 0;
+      let videoWidth = 0;
+      let videoHeight = 0;
+      let bitrateBps = 0;
+
+      if (videoTrack) {
+        const codec = await videoTrack.getCodec();
+        if (codec) videoCodecs.push(codec);
+        durationSeconds = (await videoTrack.getDurationFromMetadata()) || 0;
+        videoWidth = (await videoTrack.getDisplayWidth()) || (await videoTrack.getCodedWidth()) || 0;
+        videoHeight = (await videoTrack.getDisplayHeight()) || (await videoTrack.getCodedHeight()) || 0;
+        bitrateBps += (await videoTrack.getAverageBitrate()) || 0;
+      }
+      for (const track of audioTracks) {
+        const codec = await track.getCodec();
+        if (codec) audioCodecs.push(codec);
+        bitrateBps += (await track.getAverageBitrate()) || 0;
+        if (!durationSeconds) durationSeconds = (await track.getDurationFromMetadata()) || 0;
+      }
+      return {
+        videoCodecs,
+        audioCodecs,
+        durationSeconds,
+        videoWidth,
+        videoHeight,
+        bitrateBps,
+      };
+    } catch (error) {
+      return null;
+    } finally {
+      input.dispose?.();
+    }
+  }
+
+  async function readMediaInfo(file) {
+    const [containerInfo, libraryInfo] = await Promise.all([
+      readContainerMediaInfo(file).catch(() => ({ videoCodecs: [], audioCodecs: [] })),
+      readLibraryMediaInfo(file),
+    ]);
+    const videoCodecs = containerInfo.videoCodecs.length
+      ? containerInfo.videoCodecs
+      : libraryInfo?.videoCodecs || [];
+    const audioCodecs = containerInfo.audioCodecs.length
+      ? containerInfo.audioCodecs
+      : libraryInfo?.audioCodecs || [];
+    const durationSeconds = libraryInfo?.durationSeconds || 0;
+    const bitrateFromLibrary = libraryInfo?.bitrateBps || 0;
+    const bitrateBps =
+      bitrateFromLibrary ||
+      (durationSeconds > 0 ? Math.round((file.size * 8) / durationSeconds) : 0);
+    return {
+      video_codec: uniqueCodecLabels(videoCodecs),
+      audio_codec: uniqueCodecLabels(audioCodecs),
+      duration_seconds: durationSeconds,
+      video_width: libraryInfo?.videoWidth || 0,
+      video_height: libraryInfo?.videoHeight || 0,
+      bitrate_bps: bitrateBps,
+    };
+  }
+
   window.WatchTogetherTracks = {
     languageLabel,
     trackLabel,
+    codecLabel,
     listAudioTracks,
     extractAudioTrackBlob,
     listSubtitleTracks,
+    readMediaInfo,
     cueAtTime,
   };
 })();

@@ -199,6 +199,19 @@
     return `${value.toFixed(value >= 10 ? 1 : 2)} ${largerUnits[unitIndex]}`;
   }
 
+  function formatBitrate(bitrateBps) {
+    if (!bitrateBps) return "—";
+    if (bitrateBps >= 1_000_000) {
+      const megabits = bitrateBps / 1_000_000;
+      return t("bitrateMbps", { value: megabits >= 10 ? megabits.toFixed(1) : megabits.toFixed(2) });
+    }
+    return t("bitrateKbps", { value: Math.max(1, Math.round(bitrateBps / 1000)) });
+  }
+
+  function formatCodec(fingerprint) {
+    return [fingerprint.video_codec, fingerprint.audio_codec].filter(Boolean).join(" · ") || "—";
+  }
+
   function formatTime(totalSeconds) {
     if (!Number.isFinite(totalSeconds)) return "0:00";
     const seconds = Math.max(0, Math.floor(totalSeconds));
@@ -368,7 +381,7 @@
     return new Promise((resolve, reject) => {
       if (hashWorker) hashWorker.terminate();
       try {
-        hashWorker = new Worker("/static/hash_worker.js?v=trk1");
+        hashWorker = new Worker("/static/hash_worker.js?v=meta1");
       } catch (error) {
         sha256File(file, onProgress).then(resolve, reject);
         return;
@@ -625,26 +638,49 @@
       video_width: 0,
       video_height: 0,
       last_modified_ms: file.lastModified || 0,
+      video_codec: "",
+      audio_codec: "",
+      bitrate_bps: 0,
     };
     renderFileState();
 
     try {
-      const metadataPromise = readVideoMetadata(file);
+      const metadataPromise = readVideoMetadata(file).catch(() => null);
+      const mediaInfoPromise = window.WatchTogetherTracks?.readMediaInfo
+        ? window.WatchTogetherTracks.readMediaInfo(file).catch(() => null)
+        : Promise.resolve(null);
       const hashPromise = sha256FileInWorker(file, (progress) => {
         if (generation !== fileLoadGeneration) return;
         state.hashPercent = Math.round(progress * 100);
         renderHashProgress();
         renderFileState();
       });
-      const [sha256, metadata] = await Promise.all([hashPromise, metadataPromise]);
+      const [sha256, metadata, mediaInfo] = await Promise.all([
+        hashPromise,
+        metadataPromise,
+        mediaInfoPromise,
+      ]);
       if (generation !== fileLoadGeneration) return;
+
+      const durationSeconds = metadata?.duration_seconds || mediaInfo?.duration_seconds || 0;
+      const videoWidth = metadata?.video_width || mediaInfo?.video_width || 0;
+      const videoHeight = metadata?.video_height || mediaInfo?.video_height || 0;
+      if (!durationSeconds && !videoWidth) {
+        throw new Error(t("cannotReadVideo"));
+      }
+      const bitrateBps =
+        mediaInfo?.bitrate_bps ||
+        (durationSeconds > 0 ? Math.round((file.size * 8) / durationSeconds) : 0);
 
       state.localFingerprint = {
         ...state.localFingerprint,
         sha256,
-        duration_seconds: metadata.duration_seconds,
-        video_width: metadata.video_width,
-        video_height: metadata.video_height,
+        duration_seconds: durationSeconds,
+        video_width: videoWidth,
+        video_height: videoHeight,
+        video_codec: mediaInfo?.video_codec || "",
+        audio_codec: mediaInfo?.audio_codec || "",
+        bitrate_bps: bitrateBps,
       };
       sendFingerprint(state.localFingerprint);
       state.hashStatus = "ready";
@@ -738,6 +774,8 @@
               <tr><th>${t("metaType")}</th><td>${escapeHtml(fingerprint.mime_type)}</td></tr>
               <tr><th>${t("metaDuration")}</th><td>${fingerprint.duration_seconds ? formatTime(fingerprint.duration_seconds) : "—"}</td></tr>
               <tr><th>${t("metaResolution")}</th><td>${fingerprint.video_width ? `${fingerprint.video_width}×${fingerprint.video_height}` : "—"}</td></tr>
+              <tr><th>${t("metaCodec")}</th><td>${escapeHtml(formatCodec(fingerprint))}</td></tr>
+              <tr><th>${t("metaBitrate")}</th><td>${formatBitrate(fingerprint.bitrate_bps)}</td></tr>
               <tr><th>${t("metaHash")}</th><td class="file-hash">${hashText}</td></tr>
             </tbody>
           </table>
@@ -775,10 +813,15 @@
     } else {
       fileCheckHeading.textContent = t("fileCheck");
       matchBanner.className = "match-banner waiting";
-      if (!hasLocalFile && hasFriendFile) matchBanner.textContent = t("waitingYourFile");
-      else if (!hasLocalFile) matchBanner.textContent = t("chooseMovieToBegin");
-      else if (!hasFriend) matchBanner.textContent = t("waitingFriendJoin");
-      else matchBanner.textContent = t("waitingFriendFile");
+      if (!hasLocalFile && hasFriendFile) {
+        matchBanner.textContent = t("waitingYourFile");
+      } else if (!hasLocalFile) {
+        matchBanner.classList.add("hidden");
+      } else if (!hasFriend) {
+        matchBanner.textContent = t("waitingFriendJoin");
+      } else {
+        matchBanner.textContent = t("waitingFriendFile");
+      }
       playerLock.classList.remove("hidden");
       if (isReadingLocalFile) playerLockCopy.textContent = t("lockReading");
       else if (!hasFriend) playerLockCopy.textContent = t("lockWaitingAlone");
