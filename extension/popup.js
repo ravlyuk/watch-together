@@ -8,25 +8,114 @@ const detailVideoEl = document.getElementById("detail-video");
 const detailMembersEl = document.getElementById("detail-members");
 const detailLatencyEl = document.getElementById("detail-latency");
 const serverUrlHintEl = document.getElementById("server-url-hint");
+const langSwitch = document.getElementById("lang-switch");
 
 const STATUS_POLL_INTERVAL_MS = 1000;
+const LANGUAGE_STORAGE_KEY = "language";
 let statusPollHandle = null;
+let currentLanguage = "uk";
+let isConnected = false;
+let lastStatusKey = "disconnected";
+
+const I18N = {
+  uk: {
+    languageLabel: "Мова",
+    serverLabel: "Сервер синхронізації",
+    serverHint: "Відключіться, щоб змінити сервер.",
+    roomLabel: "Код кімнати",
+    roomPlaceholder: "a1b2c3d4",
+    newRoom: "Новий",
+    newRoomTitle: "Згенерувати новий код кімнати",
+    connect: "Підключити",
+    disconnect: "Відключити",
+    connecting: "Підключення…",
+    disconnected: "Відключено",
+    videoFound: "Відео знайдено",
+    membersInRoom: "Учасників у кімнаті",
+    latency: "Затримка",
+    hint: "Відкрийте ту саму сторінку з відео, що й друг, поділіться цим кодом кімнати, і обидва натисніть Підключити. Голосовий дзвінок окремо (Discord/WhatsApp тощо) — тут синхронізуються лише play/pause/seek.",
+    waitingForExtension: "Чекаємо на розширення на цій сторінці…",
+    notFoundYet: "ще не знайдено",
+    connectedSyncing: "Підключено (синхронізація)",
+    foundVideoConnecting: "Відео знайдено, підключення…",
+    lookingForVideo: "Шукаємо відео на цій сторінці…",
+    yes: "так",
+    no: "ні",
+    roomCreateFailed: "Не вдалося отримати новий код кімнати з сервера",
+    missingFields: "Вкажіть і адресу сервера, і код кімнати",
+  },
+  en: {
+    languageLabel: "Language",
+    serverLabel: "Sync server",
+    serverHint: "Disconnect to change the server.",
+    roomLabel: "Room code",
+    roomPlaceholder: "e.g. a1b2c3d4",
+    newRoom: "New",
+    newRoomTitle: "Generate a new room code",
+    connect: "Connect",
+    disconnect: "Disconnect",
+    connecting: "Connecting…",
+    disconnected: "Disconnected",
+    videoFound: "Video found",
+    membersInRoom: "Members in room",
+    latency: "Latency",
+    hint: "Open the same video page as your friend, share this room code with them, and both click Connect. Voice call happens separately (Discord/WhatsApp/etc.) — this only syncs play/pause/seek.",
+    waitingForExtension: "Waiting for extension on this page…",
+    notFoundYet: "not found yet",
+    connectedSyncing: "Connected (syncing)",
+    foundVideoConnecting: "Found video, connecting…",
+    lookingForVideo: "Looking for a video on this page…",
+    yes: "yes",
+    no: "no",
+    roomCreateFailed: "Could not reach server for a new room code",
+    missingFields: "Enter both a server URL and a room code",
+  },
+};
+
+function t(key) {
+  return (I18N[currentLanguage] || I18N.uk)[key] || I18N.uk[key] || key;
+}
+
+function applyTranslations() {
+  document.documentElement.lang = currentLanguage;
+  document.querySelectorAll("[data-i18n]").forEach((element) => {
+    element.textContent = t(element.getAttribute("data-i18n"));
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
+    element.setAttribute("placeholder", t(element.getAttribute("data-i18n-placeholder")));
+  });
+  document.querySelectorAll("[data-i18n-title]").forEach((element) => {
+    element.setAttribute("title", t(element.getAttribute("data-i18n-title")));
+  });
+  langSwitch.setAttribute("aria-label", t("languageLabel"));
+  langSwitch.querySelectorAll("[data-lang]").forEach((button) => {
+    button.classList.toggle("active", button.getAttribute("data-lang") === currentLanguage);
+  });
+  renderConnectionState(isConnected);
+  if (isConnected) pollStatus();
+  else statusEl.textContent = t(lastStatusKey);
+}
 
 async function loadSettings() {
-  const { serverUrl, roomId, enabled } = await chrome.storage.sync.get([
+  const { serverUrl, roomId, enabled, language } = await chrome.storage.sync.get([
     "serverUrl",
     "roomId",
     "enabled",
+    LANGUAGE_STORAGE_KEY,
   ]);
+  currentLanguage = language === "en" ? "en" : "uk";
   serverUrlInput.value = serverUrl || "wss://watch-together.ravliuk.top";
   roomIdInput.value = roomId || "";
-  renderConnectionState(Boolean(enabled));
+  isConnected = Boolean(enabled);
+  applyTranslations();
 }
 
 function renderConnectionState(enabled) {
-  toggleButton.textContent = enabled ? "Disconnect" : "Connect";
+  isConnected = enabled;
+  toggleButton.textContent = enabled ? t("disconnect") : t("connect");
   toggleButton.classList.toggle("connected", enabled);
-  statusEl.textContent = enabled ? "Connecting…" : "Disconnected";
+  lastStatusKey = enabled ? "connecting" : "disconnected";
+  statusEl.textContent = t(lastStatusKey);
   statusDetailsEl.classList.toggle("hidden", !enabled);
   serverUrlInput.disabled = enabled;
   serverUrlHintEl.classList.toggle("hidden", !enabled);
@@ -78,8 +167,8 @@ async function pollStatus() {
   const result = await queryBestStatus(tabId);
 
   if (!result) {
-    statusEl.textContent = "Waiting for extension on this page…";
-    detailVideoEl.textContent = "not found yet";
+    statusEl.textContent = t("waitingForExtension");
+    detailVideoEl.textContent = t("notFoundYet");
     detailVideoEl.className = "warn";
     detailMembersEl.textContent = "—";
     detailLatencyEl.textContent = "—";
@@ -87,12 +176,12 @@ async function pollStatus() {
   }
 
   statusEl.textContent = result.connected
-    ? "Connected (syncing)"
+    ? t("connectedSyncing")
     : result.hasVideo
-    ? "Found video, connecting…"
-    : "Looking for a video on this page…";
+    ? t("foundVideoConnecting")
+    : t("lookingForVideo");
 
-  detailVideoEl.textContent = result.hasVideo ? "yes" : "no";
+  detailVideoEl.textContent = result.hasVideo ? t("yes") : t("no");
   detailVideoEl.className = result.hasVideo ? "good" : "warn";
 
   detailMembersEl.textContent = result.connected ? String(result.memberCount) : "—";
@@ -116,6 +205,14 @@ async function httpToWsUrl(serverUrl) {
   return serverUrl.replace(/^http/, "ws");
 }
 
+langSwitch.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-lang]");
+  if (!button) return;
+  currentLanguage = button.getAttribute("data-lang") === "en" ? "en" : "uk";
+  await chrome.storage.sync.set({ [LANGUAGE_STORAGE_KEY]: currentLanguage });
+  applyTranslations();
+});
+
 generateRoomButton.addEventListener("click", async () => {
   try {
     const base = serverUrlInput.value.trim().replace(/^ws/, "http");
@@ -123,7 +220,8 @@ generateRoomButton.addEventListener("click", async () => {
     const data = await response.json();
     roomIdInput.value = data.room_id;
   } catch (error) {
-    statusEl.textContent = "Could not reach server for a new room code";
+    lastStatusKey = "roomCreateFailed";
+    statusEl.textContent = t("roomCreateFailed");
   }
 });
 
@@ -135,7 +233,8 @@ toggleButton.addEventListener("click", async () => {
     const rawServerUrl = serverUrlInput.value.trim();
     const roomId = roomIdInput.value.trim();
     if (!rawServerUrl || !roomId) {
-      statusEl.textContent = "Enter both a server URL and a room code";
+      lastStatusKey = "missingFields";
+      statusEl.textContent = t("missingFields");
       return;
     }
     await chrome.storage.sync.set({

@@ -1,40 +1,46 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uk">
   <head>
     <meta charset="UTF-8" />
     <title>Watch Together Sync</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <h1>Watch Together</h1>
-
-    <label for="server-url">Sync server</label>
-    <input id="server-url" type="text" placeholder="wss://your-server.example.com" />
-    <p id="server-url-hint" class="field-hint hidden">Disconnect to change the server.</p>
-
-    <label for="room-id">Room code</label>
-    <div class="room-row">
-      <input id="room-id" type="text" placeholder="e.g. a1b2c3d4" />
-      <button id="generate-room" title="Generate a new room code">New</button>
+    <div class="popup-header">
+      <h1>Watch Together</h1>
+      <div class="lang-switch" id="lang-switch" role="group" aria-label="Мова">
+        <button type="button" data-lang="uk" class="active">УКР</button>
+        <button type="button" data-lang="en">EN</button>
+      </div>
     </div>
 
-    <button id="toggle-connection" class="primary">Connect</button>
+    <label for="server-url" data-i18n="serverLabel">Сервер синхронізації</label>
+    <input id="server-url" type="text" placeholder="wss://your-server.example.com" />
+    <p id="server-url-hint" class="field-hint hidden" data-i18n="serverHint">Відключіться, щоб змінити сервер.</p>
 
-    <p id="status" class="status">Disconnected</p>
+    <label for="room-id" data-i18n="roomLabel">Код кімнати</label>
+    <div class="room-row">
+      <input id="room-id" type="text" placeholder="a1b2c3d4" data-i18n-placeholder="roomPlaceholder" />
+      <button id="generate-room" title="Згенерувати новий код кімнати" data-i18n="newRoom" data-i18n-title="newRoomTitle">Новий</button>
+    </div>
+
+    <button id="toggle-connection" class="primary">Підключити</button>
+
+    <p id="status" class="status">Відключено</p>
 
     <dl id="status-details" class="status-details hidden">
-      <dt>Video found</dt>
+      <dt data-i18n="videoFound">Відео знайдено</dt>
       <dd id="detail-video">—</dd>
-      <dt>Members in room</dt>
+      <dt data-i18n="membersInRoom">Учасників у кімнаті</dt>
       <dd id="detail-members">—</dd>
-      <dt>Latency</dt>
+      <dt data-i18n="latency">Затримка</dt>
       <dd id="detail-latency">—</dd>
     </dl>
 
-    <p class="hint">
-      Open the same video page as your friend, share this room code with
-      them, and both click Connect. Voice call happens separately
-      (Discord/WhatsApp/etc.) — this only syncs play/pause/seek.
+    <p class="hint" data-i18n="hint">
+      Відкрийте ту саму сторінку з відео, що й друг, поділіться цим кодом
+      кімнати, і обидва натисніть Підключити. Голосовий дзвінок окремо
+      (Discord/WhatsApp тощо) — тут синхронізуються лише play/pause/seek.
     </p>
 
     <script src="popup.js"></script>

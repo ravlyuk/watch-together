@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uk">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -12,34 +12,40 @@
         <div class="brand">
           <span class="brand-mark" aria-hidden="true"></span>
           <div>
-            <p class="eyebrow">Local cinema</p>
-            <h1>Watch Together</h1>
+            <p class="eyebrow" data-i18n="brandEyebrow">Локальний кінотеатр</p>
+            <h1 data-i18n="brandName">Watch Together</h1>
           </div>
         </div>
-        <div class="topbar-meta" id="topbar-meta" hidden>
-          <span class="pill" id="room-pill">Room —</span>
-          <span class="pill" id="member-pill">1 person</span>
-          <span class="pill" id="latency-pill">Latency —</span>
+        <div class="topbar-actions">
+          <div class="topbar-meta" id="topbar-meta" hidden>
+            <span class="pill" id="room-pill">Кімната —</span>
+            <span class="pill" id="member-pill">1 особа</span>
+            <span class="pill" id="latency-pill">Затримка —</span>
+          </div>
+          <div class="lang-switch" id="lang-switch" role="group" aria-label="Мова">
+            <button type="button" data-lang="uk" class="active">УКР</button>
+            <button type="button" data-lang="en">EN</button>
+          </div>
         </div>
       </header>
 
       <main>
         <section class="panel landing" id="landing-view">
           <div class="hero-copy">
-            <p class="eyebrow">Same file. Two laptops. One screening.</p>
-            <h2>Watch the movie you already have, in original quality.</h2>
-            <p class="lede">
-              Each person opens the file from their own disk. Nothing is uploaded.
-              Playback stays locked until both copies match.
+            <p class="eyebrow" data-i18n="landingEyebrow">Один файл. Два ноутбуки. Один перегляд.</p>
+            <h2 data-i18n="landingTitle">Дивіться фільм, який уже є у вас, в оригінальній якості.</h2>
+            <p class="lede" data-i18n="landingLede">
+              Кожен відкриває файл зі свого диска. Нічого не завантажується.
+              Відтворення заблоковане, доки обидві копії не збіжаться.
             </p>
           </div>
           <div class="landing-actions">
-            <button class="btn primary" id="create-room-button" type="button">Create a room</button>
+            <button class="btn primary" id="create-room-button" type="button" data-i18n="createRoom">Створити кімнату</button>
             <form class="join-form" id="join-form">
-              <label for="join-room-input">Join with a room code</label>
+              <label for="join-room-input" data-i18n="joinLabel">Увійти за кодом кімнати</label>
               <div class="join-row">
-                <input id="join-room-input" name="room" maxlength="32" placeholder="e.g. a1b2c3d4" autocomplete="off" />
-                <button class="btn" type="submit">Join</button>
+                <input id="join-room-input" name="room" maxlength="32" placeholder="a1b2c3d4" data-i18n-placeholder="joinPlaceholder" autocomplete="off" />
+                <button class="btn" type="submit" data-i18n="joinButton">Увійти</button>
               </div>
             </form>
           </div>
@@ -48,58 +54,59 @@
         <section class="room-layout hidden" id="room-view">
           <aside class="panel side-panel">
             <div class="side-block">
-              <p class="eyebrow">Room</p>
+              <p class="eyebrow" data-i18n="roomEyebrow">Кімната</p>
               <div class="room-code-row">
                 <strong id="room-code-label">--------</strong>
-                <button class="btn ghost" id="copy-invite-button" type="button">Copy invite</button>
+                <button class="btn ghost" id="copy-invite-button" type="button" data-i18n="copyInvite">Скопіювати запрошення</button>
               </div>
-              <p class="muted" id="connection-label">Connecting…</p>
+              <p class="muted" id="connection-label">Підключення…</p>
             </div>
 
             <div class="side-block">
-              <p class="eyebrow">Your file</p>
+              <p class="eyebrow" data-i18n="yourFile">Ваш файл</p>
               <label class="dropzone" id="dropzone">
                 <input id="file-input" type="file" accept="video/*,.mkv,.mp4,.webm,.mov" />
-                <span class="dropzone-title" id="dropzone-title">Choose a local movie</span>
-                <span class="dropzone-copy">Drop a file here, or click to browse. It never leaves this computer.</span>
+                <span class="dropzone-title" id="dropzone-title">Оберіть локальний фільм</span>
+                <span class="dropzone-copy" data-i18n="dropzoneCopy">Перетягніть файл сюди або натисніть, щоб вибрати. Він не залишає цей комп'ютер.</span>
               </label>
-              <p class="muted" id="hash-progress" hidden>Checking file…</p>
+              <p class="muted" id="hash-progress" hidden>Перевірка файлу…</p>
             </div>
 
             <div class="side-block">
-              <p class="eyebrow">File check</p>
-              <div id="match-banner" class="match-banner waiting">Waiting for both files</div>
+              <p class="eyebrow" data-i18n="fileCheck">Перевірка файлу</p>
+              <div id="match-banner" class="match-banner waiting">Чекаємо на обидва файли</div>
               <div class="fingerprint-grid" id="fingerprint-grid"></div>
             </div>
           </aside>
 
           <section class="panel stage">
             <div class="stage-empty" id="stage-empty">
-              <h2>The screening starts when both files match.</h2>
-              <p>Pick the same movie on both laptops. Play, pause, and seek will stay in sync.</p>
+              <h2 data-i18n="stageTitle">Перегляд почнеться, коли обидва файли збіжаться.</h2>
+              <p data-i18n="stageCopy">Оберіть той самий фільм на обох ноутбуках. Відтворення, пауза й перемотка залишатимуться синхронними.</p>
             </div>
 
             <div class="player-shell hidden" id="player-shell">
               <video id="movie-player" playsinline preload="metadata"></video>
               <div class="player-lock" id="player-lock">
-                <p id="player-lock-copy">Waiting for a matching file from your friend.</p>
+                <p id="player-lock-copy">Чекаємо на відповідний файл від друга.</p>
               </div>
               <div class="player-controls" id="player-controls">
-                <button class="icon-btn" id="play-button" type="button" aria-label="Play">Play</button>
+                <button class="icon-btn" id="play-button" type="button" aria-label="Грати">Грати</button>
                 <span class="time" id="current-time-label">0:00</span>
                 <input id="seek-bar" type="range" min="0" max="1000" value="0" />
                 <span class="time" id="duration-label">0:00</span>
                 <label class="volume">
-                  <span>Vol</span>
+                  <span data-i18n="volume">Звук</span>
                   <input id="volume-bar" type="range" min="0" max="1" step="0.01" value="1" />
                 </label>
-                <button class="icon-btn" id="fullscreen-button" type="button">Full</button>
+                <button class="icon-btn" id="fullscreen-button" type="button" data-i18n="fullscreen">На весь екран</button>
               </div>
             </div>
           </section>
         </section>
       </main>
     </div>
+    <script src="/static/i18n.js"></script>
     <script src="/static/app.js"></script>
   </body>
 </html>
