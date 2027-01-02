@@ -1,0 +1,13 @@
+---
+description: Push only to the personal ravlyuk GitHub repository
+alwaysApply: true
+---
+
+# Push only to the personal ravlyuk repository
+
+This project is published from the personal GitHub repository `ravlyuk/watch-together`.
+
+- Push only to `https://github.com/ravlyuk/watch-together.git`.
+- Do not push to `ravliukjsp`, organization remotes, forks, or any other GitHub account.
+- If the active `gh` account is not `ravlyuk`, authenticate the push as `ravlyuk`. Do not switch the remote to another owner to work around a 403.
+- After a successful push to `main`, redeploy the HomeDroid `watch-together` service when the user asks to ship or "пуш".

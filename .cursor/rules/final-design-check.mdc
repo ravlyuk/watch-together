@@ -1,0 +1,14 @@
+---
+description: Always verify the final page design after UI changes
+alwaysApply: true
+---
+
+# Final design check
+
+After any change to layout, styling, copy, media, or page structure, verify the finished page in the browser before considering the task done.
+
+- Open every affected page and state: landing, room, language switch, empty/error states, desktop and mobile.
+- Check the whole composition, not only the edited widget: alignment, spacing, empty columns, overflow, wrapping, and whether nearby blocks still look balanced.
+- If one side of a two-column layout grows, confirm the other side did not become sparse, stretched, or vertically stranded.
+- Compare the result with the previous screenshot or the user's complaint. If the page looks worse, fix it and check again.
+- Do not finish UI work from code reading alone.
