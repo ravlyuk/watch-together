@@ -7,76 +7,157 @@
     <link rel="icon" href="/static/favicon.svg?v=icon1" type="image/svg+xml" />
     <link rel="icon" href="/static/favicon-32.png?v=icon1" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=icon1" />
-    <link rel="stylesheet" href="/static/app.css?v=hover1" />
+    <link rel="stylesheet" href="/static/app.css?v=room2" />
   </head>
   <body>
     <div class="app">
       <header class="topbar">
-        <div class="brand">
+        <a class="brand" id="brand-home" href="/" data-i18n-aria="brandHomeLabel" aria-label="На головну">
           <img class="brand-mark" src="/static/favicon.svg?v=icon1" alt="" width="42" height="42" />
-          <div>
-            <p class="eyebrow" data-i18n="brandEyebrow">Локальний кінотеатр</p>
-            <h1 data-i18n="brandName">Watch Together</h1>
-          </div>
-        </div>
+          <p class="brand-name" data-i18n="brandName">Watch Together</p>
+        </a>
         <div class="topbar-actions">
           <div class="topbar-meta" id="topbar-meta" hidden>
-            <span class="pill" id="room-pill">Кімната —</span>
-            <span class="pill" id="member-pill">1 особа</span>
-            <span class="pill" id="latency-pill">Затримка —</span>
+            <span class="connection-status connecting" id="connection-label" role="status">Підключення…</span>
+            <span id="latency-pill">Затримка —</span>
           </div>
           <div class="lang-switch" id="lang-switch" role="group" aria-label="Мова">
-            <button type="button" data-lang="uk" class="active">УКР</button>
-            <button type="button" data-lang="en">EN</button>
+            <button type="button" data-lang="uk" class="active" aria-pressed="true">УКР</button>
+            <button type="button" data-lang="en" aria-pressed="false">EN</button>
           </div>
+          <button class="btn leave-room-button" type="button" data-i18n-aria="leaveRoomFull" aria-label="Вийти з кімнати" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m6-13 5 5-5 5m5-5H9"/></svg>
+            <span data-i18n="leaveRoom">Вийти</span>
+          </button>
         </div>
       </header>
 
       <main>
-        <section class="panel landing" id="landing-view">
-          <div class="hero-copy">
-            <p class="eyebrow" data-i18n="landingEyebrow">Один файл. Два комп'ютери. Один перегляд.</p>
-            <h2 data-i18n="landingTitle">Дивіться фільм, який уже є у вас, в оригінальній якості.</h2>
-            <p class="lede" data-i18n="landingLede">
-              Кожен відкриває файл зі свого диска. Нічого не завантажується.
-              Відтворення заблоковане, доки обидві копії не синхронізуються.
-            </p>
-          </div>
-          <div class="landing-actions">
-            <button class="btn primary" id="create-room-button" type="button" data-i18n="createRoom">Створити кімнату</button>
-            <form class="join-form" id="join-form">
-              <label for="join-room-input" data-i18n="joinLabel">Увійти за кодом кімнати</label>
-              <div class="join-row">
-                <input id="join-room-input" name="room" maxlength="32" placeholder="a1b2c3d4" data-i18n-placeholder="joinPlaceholder" autocomplete="off" />
-                <button class="btn" type="submit" data-i18n="joinButton">Увійти</button>
+        <section class="landing" id="landing-view">
+          <div class="landing-hero-grid">
+            <div class="hero-copy">
+              <h1>
+                <span data-i18n="landingTitle">Дивіться фільми</span>
+                <span data-i18n="landingAccent">разом на відстані</span>
+              </h1>
+              <p class="lede" data-i18n="landingLede">
+                Кожен відкриває свою копію фільму. Ми синхронізуємо перегляд, а відео залишається на ваших пристроях.
+              </p>
+              <div class="landing-actions">
+                <button class="btn primary" id="create-room-button" type="button">
+                  <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                  </svg>
+                  <span data-i18n="createRoom">Створити кімнату</span>
+                </button>
+                <p class="form-error" id="create-error" role="alert" data-i18n="createRoomFailed" hidden>Не вдалося створити кімнату. Спробуйте ще раз.</p>
+                <form class="join-form" id="join-form">
+                  <label class="join-divider" for="join-room-input" data-i18n="joinLabel">або приєднайтеся до кімнати</label>
+                  <div class="join-row">
+                    <input
+                      id="join-room-input"
+                      name="room"
+                      type="text"
+                      maxlength="200"
+                      placeholder="Код або посилання"
+                      data-i18n-placeholder="joinPlaceholder"
+                      aria-describedby="join-error"
+                      enterkeyhint="go"
+                      autocomplete="off"
+                      spellcheck="false"
+                      autocapitalize="off"
+                    />
+                    <button class="btn" id="join-room-button" type="submit" data-i18n="joinButton" disabled>Увійти</button>
+                  </div>
+                  <p class="form-error" id="join-error" role="alert" data-i18n="joinInvalid" hidden>Введіть 8 символів коду (0–9, A–F) або вставте посилання на кімнату.</p>
+                </form>
               </div>
-            </form>
+            </div>
+            <div class="landing-hero">
+              <video
+                id="landing-hero-video"
+                src="/static/watch-together-hero.mp4?v=hero3"
+                poster="/static/watch-together-hero.jpg?v=hero3"
+                muted
+                loop
+                playsinline
+                preload="metadata"
+                aria-label="Як працює Watch Together"
+              ></video>
+              <button type="button" id="hero-toggle" aria-controls="landing-hero-video" aria-label="Відтворити демонстрацію">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                  <path class="demo-play" d="M6 4v16l14-8z" />
+                  <path class="demo-pause" d="M5 4h5v16H5zm9 0h5v16h-5z" />
+                </svg>
+              </button>
+            </div>
           </div>
+          <ol class="landing-points">
+            <li>
+              <span class="step-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <circle cx="9" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  <circle cx="16" cy="9" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  <path d="M4.5 18c.6-2.6 2.5-4 4.5-4s3.9 1.4 4.5 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                  <path d="M14.2 14.4c1.5.3 2.8 1.4 3.3 3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+              </span>
+              <strong data-i18n="landingPointRoomTitle">Запросіть друга</strong>
+              <span data-i18n="landingPointRoomCopy">Створіть кімнату й надішліть другу посилання або код.</span>
+            </li>
+            <li>
+              <span class="step-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M4 8.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-6l-2-2H6a2 2 0 0 0-2 2.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <strong data-i18n="landingPointFileTitle">Виберіть файл</strong>
+              <span data-i18n="landingPointFileCopy">Відкрийте той самий відеофайл на обох комп’ютерах.</span>
+            </li>
+            <li>
+              <span class="step-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  <path d="M10.2 9.2v5.6L15 12z" fill="currentColor" />
+                </svg>
+              </span>
+              <strong data-i18n="landingPointSyncTitle">Дивіться синхронно</strong>
+              <span data-i18n="landingPointSyncCopy">Коли хтось ставить фільм на паузу чи перемотує, це бачать обоє.</span>
+            </li>
+          </ol>
         </section>
 
         <section class="room-layout hidden" id="room-view">
           <aside class="panel side-panel">
-            <div class="side-block">
-              <p class="eyebrow" data-i18n="roomEyebrow">Кімната</p>
-              <div class="room-code-row">
-                <strong id="room-code-label">--------</strong>
+            <div class="room-invite">
+              <div>
+                <p class="room-caption" data-i18n="roomCode">Код кімнати</p>
+                <div class="room-code-row">
+                  <strong id="room-code-label">--------</strong>
+                  <button id="copy-code-button" type="button" data-i18n-aria="copyCode" aria-label="Скопіювати код">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <g class="copy-symbol"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></g>
+                      <path class="copied-symbol" d="m4 12 5 5L20 6"/>
+                    </svg>
+                  </button>
+                </div>
               </div>
-              <p class="connection-status connecting" id="connection-label">Підключення…</p>
-              <p class="invite-label" data-i18n="inviteLabel">Посилання для друга</p>
-              <div class="invite-row">
-                <code id="invite-link" class="invite-url"></code>
-                <button class="btn ghost" id="copy-invite-button" type="button" data-i18n="copyInvite">Скопіювати посилання</button>
-              </div>
-              <p class="muted invite-hint" data-i18n="inviteHint">Друг відкриє це посилання і одразу буде в кімнаті.</p>
+              <button class="btn" id="copy-invite-button" type="button" data-i18n-aria="copyInvite" aria-label="Скопіювати посилання">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path class="copy-symbol" d="m9 15 6-6m-4-2 2-2a4.25 4.25 0 0 1 6 6l-2 2m-4 4-2 2a4.25 4.25 0 0 1-6-6l2-2"/>
+                  <path class="copied-symbol" d="m4 12 5 5L20 6"/>
+                </svg>
+                <span data-i18n="copyInvite">Скопіювати посилання</span>
+              </button>
+              <p id="copy-feedback" role="status" hidden></p>
+              <code id="invite-link" hidden></code>
             </div>
-
-            <div class="side-block">
-              <p class="eyebrow" data-i18n="yourFile">Ваш файл</p>
-              <label class="dropzone" id="dropzone">
-                <input id="file-input" type="file" accept="video/*,.mkv,.mp4,.webm,.mov" />
-                <span class="dropzone-title" id="dropzone-title">Оберіть локальний фільм</span>
-                <span class="dropzone-copy" id="dropzone-copy" data-i18n="dropzoneCopy">Перетягніть файл сюди або натисніть, щоб вибрати.</span>
-              </label>
+            <div class="room-people">
+              <div class="people-heading">
+                <h2 data-i18n="participants">Учасники</h2>
+                <span id="member-pill">1</span>
+              </div>
+              <ul class="participants" id="participants" aria-live="polite"></ul>
               <div class="hash-progress-wrap" id="hash-progress-wrap" hidden>
                 <p class="muted" id="hash-progress">Перевірка файлу…</p>
                 <div
@@ -91,24 +172,29 @@
                   <div class="hash-progress-fill" id="hash-progress-fill"></div>
                 </div>
               </div>
+              <button class="btn" id="change-file" type="button" data-i18n="dropzoneChange" hidden>Змінити файл</button>
+              <div id="match-banner" class="match-banner hidden" role="status"></div>
+              <details class="file-details hidden" id="file-details">
+                <summary data-i18n="fileDetails">Відомості про файли</summary>
+                <div class="fingerprint-grid" id="fingerprint-grid"></div>
+              </details>
             </div>
-
-            <div class="side-block">
-              <p class="eyebrow" id="file-check-heading" data-i18n="fileCheck">Перевірка файлу</p>
-              <ol class="setup-steps" id="setup-steps">
-                <li id="step-invite" data-i18n="stepInvite">Надішліть другу посилання</li>
-                <li id="step-your-file" data-i18n="stepYourFile">Оберіть той самий фільм</li>
-                <li id="step-friend-file" data-i18n="stepFriendFile">Дочекайтесь файлу друга</li>
-                <li id="step-match" data-i18n="stepMatch">Файли мають синхронізуватись</li>
-              </ol>
-              <div id="match-banner" class="match-banner waiting hidden">Чекаємо на обидва файли</div>
-            </div>
+            <p class="privacy-note">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>
+              <span data-i18n="filePrivacy">Відео залишається на вашому пристрої й не завантажується на сервер.</span>
+            </p>
           </aside>
 
-          <section class="panel stage">
+          <section class="panel stage" id="dropzone">
+            <input id="file-input" type="file" accept="video/*,.mkv,.mp4,.webm,.mov" hidden />
             <div class="stage-empty" id="stage-empty">
-              <h2 data-i18n="stageTitle">Перегляд почнеться, коли обидва файли синхронізуються.</h2>
-              <p data-i18n="stageCopy">Оберіть той самий фільм на обох комп'ютерах. Відтворення, пауза й перемотка залишатимуться синхронними.</p>
+              <h1 data-i18n="stageTitle">Що дивимося сьогодні?</h1>
+              <p data-i18n="stageCopy">Відкрийте той самий відеофайл на всіх пристроях, щоб дивитися синхронно.</p>
+              <button class="btn primary" type="button" id="choose-file">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h6a2 2 0 0 1 2 2v2M3 18l2-6a1.5 1.5 0 0 1 1.5-1H21a1 1 0 0 1 1 1.3l-2 6.2a2 2 0 0 1-2 1.5H5a2 2 0 0 1-2-2Z"/></svg>
+                <span data-i18n="chooseMovie">Вибрати відеофайл</span>
+              </button>
+              <span class="drop-hint" data-i18n="dropzoneCopy">або перетягніть його сюди</span>
             </div>
 
             <div class="player-shell hidden" id="player-shell">
@@ -122,11 +208,11 @@
               <div class="player-controls" id="player-controls">
                 <button class="icon-btn" id="play-button" type="button" aria-label="Грати">Грати</button>
                 <span class="time" id="current-time-label">0:00</span>
-                <input id="seek-bar" type="range" min="0" max="1000" value="0" />
+                <input id="seek-bar" type="range" min="0" max="1000" value="0" data-i18n-aria="seek" aria-label="Позиція відтворення" />
                 <span class="time" id="duration-label">0:00</span>
                 <label class="volume">
                   <span data-i18n="volume">Звук</span>
-                  <input id="volume-bar" type="range" min="0" max="1" step="0.01" value="1" />
+                  <input id="volume-bar" type="range" min="0" max="1" step="0.01" value="1" data-i18n-aria="volume" aria-label="Звук" />
                 </label>
                 <div class="track-menu">
                   <button class="icon-btn" id="audio-track-button" type="button" data-i18n="audioTracks">Аудіо</button>
@@ -141,13 +227,10 @@
             </div>
           </section>
 
-          <section class="panel file-details hidden" id="file-details">
-            <div class="fingerprint-grid" id="fingerprint-grid"></div>
-          </section>
         </section>
       </main>
     </div>
-    <script src="/static/i18n.js?v=copy1"></script>
+    <script src="/static/i18n.js?v=room2"></script>
     <script type="module">
       import * as Mediabunny from "/static/mediabunny.min.mjs?v=trk1";
       globalThis.Mediabunny = Mediabunny;
@@ -155,6 +238,6 @@
       globalThis.dispatchEvent(new Event("mediabunny-ready"));
     </script>
     <script src="/static/media_tracks.js?v=meta1"></script>
-    <script src="/static/app.js?v=meta1"></script>
+    <script src="/static/app.js?v=room2"></script>
   </body>
 </html>
